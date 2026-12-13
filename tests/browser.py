@@ -1,0 +1,117 @@
+"""End-to-end test for the local browser UI. Needs Playwright and Chromium."""
+import http.server
+import json
+import os
+import subprocess
+import threading
+import time
+from pathlib import Path
+from urllib import error, request
+
+from playwright.sync_api import sync_playwright, expect
+
+calls = []
+
+class DemoHandler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        calls.append(self.path)
+        if self.path == "/slow":
+            time.sleep(4)
+        payload = json.dumps({"path": self.path, "method": "GET"}).encode()
+        self.send_response(200)
+        self.send_header("X-Demo", "ok")
+        self.end_headers()
+        try:
+            self.wfile.write(payload)
+        except BrokenPipeError:
+            pass
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        data = json.dumps({"body": body, "auth_ok": self.headers.get("Authorization") == "Bearer demo-secret"}).encode()
+        self.send_response(201)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *_):
+        pass
+
+def run():
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), DemoHandler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    endpoint = f"http://127.0.0.1:{srv.server_port}"
+    app = subprocess.Popen([os.environ.get("CELI_APP", "./CeliOmniAPI"), "-no-open", "-listen", "127.0.0.1:0"], stdout=subprocess.PIPE, text=True)
+    try:
+        url = app.stdout.readline().strip()
+        assert url.startswith("http://127.0.0.1:"), url
+        try:
+            request.urlopen(request.Request(url+"/api/request",data=b"{}",headers={"Origin":"https://outside.invalid","Content-Type":"application/json"}))
+            raise AssertionError("foreign request was accepted")
+        except error.HTTPError as e:
+            assert e.code == 403
+        with sync_playwright() as p:
+            browser = p.chromium.launch(executable_path=os.getenv("CHROMIUM", "/usr/bin/chromium"),args=["--no-sandbox"])
+            page = browser.new_page(viewport={"width":1440,"height":900},accept_downloads=True)
+            errors = []
+            page.on("pageerror",lambda e: errors.append(str(e)))
+            page.goto(url)
+            expect(page).to_have_title("CeliOmniAPI")
+            page.locator("#name").fill("Demo GET")
+            page.locator("#url").fill("{{host}}/echo?tag=awal")
+            page.get_by_role("button",name="Vars",exact=True).click()
+            page.locator("#env").fill("host="+endpoint)
+            page.locator("#tabs").get_by_text("Params",exact=True).click()
+            page.locator("#params").fill("tag=kedua\nempty=")
+            page.locator("#save").click()
+            page.locator("#send").click()
+            expect(page.locator("#badge")).to_have_text("200 OK")
+            expect(page.locator("#output")).to_contain_text("/echo?tag=awal&tag=kedua&empty=")
+            page.locator("#headTab").click()
+            expect(page.locator("#output")).to_contain_text("X-Demo: ok")
+            page.reload()
+            expect(page.locator("#name")).to_have_value("Demo GET")
+            page.locator("#new").click()
+            page.locator("#name").fill("Demo POST")
+            page.locator("#method").select_option("POST")
+            page.locator("#url").fill(endpoint+"/echo")
+            page.locator("#tabs [data-pane=body]").click()
+            page.locator("#body").fill('{"demo":true}')
+            page.locator("#tabs [data-pane=auth]").click()
+            page.locator("#auth").select_option("bearer")
+            page.locator("#secret").fill("demo-secret")
+            page.locator("#save").click()
+            page.locator("#bodyTab").click()
+            page.locator("#send").click()
+            expect(page.locator("#badge")).to_contain_text("201")
+            expect(page.locator("#output")).to_contain_text('"auth_ok": true')
+            assert "demo-secret" not in page.evaluate("JSON.stringify(localStorage)")
+            with page.expect_download() as event:
+                page.locator("#export").click()
+            exported=Path(event.value.path()).read_text()
+            assert len(json.loads(exported)["requests"]) == 2 and "demo-secret" not in exported
+            safe=b"meta {\n  name: Bruno sample\n  type: http\n}\nget {\n  url: http://127.0.0.1/example\n  body: none\n  auth: none\n}\n"
+            page.locator("#pick").set_input_files({"name":"example.bru","mimeType":"text/plain","buffer":safe})
+            expect(page.locator("#name")).to_have_value("Bruno sample")
+            page.locator("#pick").set_input_files({"name":"unsupported.bru","mimeType":"text/plain","buffer":safe+b"script:pre-request {\n  anything\n}\n"})
+            expect(page.locator("#notice")).to_contain_text("belum didukung")
+            assert len(json.loads(page.evaluate("localStorage.getItem('celi-omniapi.collections.v1')")))==3
+            page.locator("#new").click()
+            page.locator("#url").fill(endpoint+"/slow")
+            page.locator("#send").click()
+            expect(page.locator("#send")).to_have_text("Batalkan")
+            page.locator("#send").click()
+            expect(page.locator("#notice")).to_have_text("Request dibatalkan.")
+            page.locator("#timeout").fill("1")
+            page.locator("#send").click()
+            expect(page.locator("#notice")).to_contain_text("batas waktu")
+            page.set_viewport_size({"width":390,"height":844})
+            assert page.evaluate("document.documentElement.scrollWidth <= 390")
+            assert not errors, errors
+            browser.close()
+        print("LULUS: GET, POST/Auth, query duplikat, header respons, simpan/buka ulang, ekspor tanpa token, impor .bru, tolak skrip, cancel, timeout, origin, dan layout 390px.")
+    finally:
+        app.terminate()
+        app.wait(timeout=5)
+        srv.shutdown()
+if __name__=="__main__":
+    run()

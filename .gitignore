@@ -1,0 +1,6 @@
+*.exe
+*.zip
+.env
+.env.*
+__pycache__/
+dist/
