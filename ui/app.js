@@ -119,6 +119,49 @@ function parseBru(raw,filename){
  if(!action||src.slice(pos).trim())throw Error('File .bru HTTP tidak lengkap atau belum didukung.');
  return normalize(d);
 }
+
+function parsePostman(root){
+ if(!root||!/^https:\/\/schema\.getpostman\.com\/json\/collection\/v2\.1(?:\.0)?\/collection\.json$/.test(root.info?.schema??'')||!Array.isArray(root.item)){
+  throw Error('Pilih JSON CeliOmniAPI atau koleksi Postman yang diekspor sebagai v2.1.');
+ }
+ const requests=[],skipped=new Map();
+ const reject=reason=>skipped.set(reason,(skipped.get(reason)??0)+1);
+ const scripts=x=>Array.isArray(x?.event)&&x.event.some(e=>!e?.disabled&&(e?.listen==='prerequest'||e?.listen==='test'));
+ let leaves=0;
+ function walk(items,prefix='',auth=root.auth?.type??'noauth',scripted=scripts(root),depth=0){
+  if(depth>20)throw Error('Folder Postman terlalu dalam (maksimal 20 tingkat).');
+  for(const i of items){
+   if(!i||typeof i!=='object'){reject('format');continue;}
+   const name=String(i.name||'Request baru').slice(0,200);
+   const label=prefix?prefix+' / '+name:name;
+   const hasScript=scripted||scripts(i);
+   const inherited=i.auth?.type??auth;
+   if(Array.isArray(i.item)){walk(i.item,label,inherited,hasScript,depth+1);continue;}
+   leaves++;if(leaves>200)throw Error('Maksimal 200 request per file.');
+   const r=i.request;
+   if(hasScript){reject('skrip');continue;}
+   if(!r||typeof r!=='object'||!methods.includes(r.method)){reject('metode/format');continue;}
+   if((r.auth?.type??inherited)!=='noauth'){reject('auth Postman');continue;}
+   const raw=typeof r.url==='string'?r.url:r.url?.raw;
+   if(typeof raw!=='string'||!raw.trim()||r.url?.query?.some?.(q=>q.disabled)||r.url?.variable?.length){reject('URL/parameter nonaktif');continue;}
+   if(r.body&&!r.body.disabled&&r.body.mode&&r.body.mode!=='raw'){reject('mode body');continue;}
+   const d=blank(label.slice(0,300));d.method=r.method;d.url=raw;
+   if(r.body?.mode==='raw'&&!r.body.disabled)d.body=String(r.body.raw??'');
+   if(r.header!==undefined&&!Array.isArray(r.header)){reject('format header');continue;}
+   let invalidHeader=false;
+   d.headers=(r.header??[]).filter(h=>!h?.disabled).map(h=>{
+    if(!h||typeof h.key!=='string'||typeof h.value!=='string'||/[\r\n:]/.test(h.key)||/[\r\n]/.test(h.value))invalidHeader=true;
+    return String(h?.key??'')+': '+String(h?.value??'');
+   }).join('\n');
+   if(invalidHeader){reject('format header');continue;}
+   try{requests.push(normalize(d));}catch{reject('indikasi kredensial atau format tidak didukung');}
+  }
+ }
+ walk(root.item);
+ const report=[...skipped].map(([k,n])=>n+' '+k).join(', ');
+ return {requests,report,count:[...skipped.values()].reduce((a,b)=>a+b,0)};
+}
+
 $('tabs').onclick=e=>{if(e.target.dataset.pane)switchPane(e.target.dataset.pane);};
 $('auth').onchange=authUI;$('search').oninput=renderCollection;
 $('new').onclick=()=>{load(blank());switchPane('params');$('name').select();};
@@ -135,11 +178,23 @@ $('import').onclick=()=>$('pick').click();
 $('pick').onchange=async()=>{const [file]=$('pick').files;$('pick').value='';if(!file)return;
  try{
   if(file.size>2*1024*1024)throw Error('File impor terlalu besar (maksimal 2 MiB).');
-  const raw=await file.text();let data;
+  const raw=await file.text();let data,report='';
   if(/\.bru$/i.test(file.name))data=[parseBru(raw,file.name)];
-  else{const obj=JSON.parse(raw);if(obj.format!=='celiomniapi-v1'||!Array.isArray(obj.requests)||obj.requests.length<1||obj.requests.length>200)throw Error('Pilih JSON ekspor CeliOmniAPI atau satu file Bruno .bru.');data=obj.requests.map(normalize);}
+  else{
+   const obj=JSON.parse(raw);
+   if(obj?.format==='celiomniapi-v1'){
+    if(!Array.isArray(obj.requests)||obj.requests.length<1||obj.requests.length>200)throw Error('Koleksi JSON tidak valid.');
+    data=obj.requests.map(normalize);
+   }else{
+    const result=parsePostman(obj);
+    data=result.requests;
+    report=(result.count?' Dilewati '+result.count+' ('+result.report+').':'')+' Nilai variabel Postman tidak disalin; isi di Vars.';
+    if(!data.length)throw Error('Tidak ada request yang bisa diimpor.'+report);
+   }
+  }
   if(collection.length+data.length>200)throw Error('Koleksi maksimal 200 request.');
-  persist([...collection,...data]);load(data[0]);show(data.length+' request diimpor. File asli tidak diubah.');
+  if(report&&!confirm(data.length+' request siap diimpor.'+report+' Gunakan hanya file yang bebas kredensial. Tidak ada request yang akan dikirim.')){show('Impor dibatalkan.');return;}
+  persist([...collection,...data]);load(data[0]);show(data.length+' request diimpor.'+(report||' File asli tidak diubah.'));
  }catch(e){show(errMsg(e));}
 };
 $('export').onclick=()=>{try{

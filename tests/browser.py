@@ -95,6 +95,29 @@ def run():
             page.locator("#pick").set_input_files({"name":"unsupported.bru","mimeType":"text/plain","buffer":safe+b"script:pre-request {\n  anything\n}\n"})
             expect(page.locator("#notice")).to_contain_text("belum didukung")
             assert len(json.loads(page.evaluate("localStorage.getItem('celi-omniapi.collections.v1')")))==3
+            pm={"info":{"name":"Fixtures","schema":"https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+                "variable":[{"key":"host","value":"do-not-import-this-value"}], "item":[
+                {"name":"Folder","item":[{"name":"Echo","request":{"method":"GET","url":{"raw":"{{host}}/echo?tag=a&tag=b&empty="}}}]},
+                {"name":"Scripted","event":[{"listen":"test","script":{"exec":["ignored"]}}],"request":{"method":"GET","url":endpoint+"/scripted"}},
+                {"name":"Bearer folder","auth":{"type":"bearer"},"item":[{"name":"Secret","request":{"method":"GET","url":endpoint+"/secret"}}]},
+                {"name":"Disabled query","request":{"method":"GET","url":{"raw":endpoint+"/echo?disabled=1","query":[{"key":"disabled","value":"1","disabled":True}]}}}]}
+            pm_file={"name":"postman_collection.json","mimeType":"application/json","buffer":json.dumps(pm).encode()}
+            page.once("dialog",lambda d:d.dismiss())
+            page.locator("#pick").set_input_files(pm_file)
+            expect(page.locator("#notice")).to_have_text("Impor dibatalkan.")
+            before_import=len(calls)
+            page.once("dialog",lambda d:d.accept())
+            page.locator("#pick").set_input_files(pm_file)
+            expect(page.locator("#name")).to_have_value("Folder / Echo")
+            expect(page.locator("#notice")).to_contain_text("Dilewati 3")
+            assert len(calls)==before_import
+            assert "do-not-import-this-value" not in page.evaluate("JSON.stringify(localStorage)")
+            page.locator("#send").click()
+            expect(page.locator("#notice")).to_have_text("Variabel belum diisi: host")
+            page.locator("#tabs [data-pane=env]").click()
+            page.locator("#env").fill("host="+endpoint)
+            page.locator("#send").click()
+            expect(page.locator("#output")).to_contain_text("/echo?tag=a&tag=b&empty=")
             page.locator("#new").click()
             page.locator("#url").fill(endpoint+"/slow")
             page.locator("#send").click()
@@ -108,7 +131,7 @@ def run():
             assert page.evaluate("document.documentElement.scrollWidth <= 390")
             assert not errors, errors
             browser.close()
-        print("LULUS: GET, POST/Auth, query duplikat, header respons, simpan/buka ulang, ekspor tanpa token, impor .bru, tolak skrip, cancel, timeout, origin, dan layout 390px.")
+        print("LULUS: GET, POST/Auth, query duplikat, header respons, simpan/buka ulang, ekspor tanpa token, impor .bru/Postman, tolak skrip, cancel, timeout, origin, dan layout 390px.")
     finally:
         app.terminate()
         app.wait(timeout=5)
