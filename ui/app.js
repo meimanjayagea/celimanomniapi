@@ -32,7 +32,84 @@ function normalize(x){
  return makeSafe(d);
 }
 let workspace=loadWorkspace();
-let active=null,controller=null,result=null,display='body',editingProfile='',pendingImport=null,importSequence=0;
+// --- Tab system ---
+// Setiap tab: {id, request, result, display, controller, pane, dirty}
+let tabs=[];
+let activeTabId=null;
+// Compat: getter/setter untuk kode lama yang masih pakai `active`, `result`, `display`, `controller`
+function getTab(id){return tabs.find(t=>t.id===(id??activeTabId));}
+function activeTab(){return getTab(activeTabId);}
+Object.defineProperty(globalThis,'active',{get(){return activeTab()?.request??null},set(v){const t=activeTab();if(t)t.request=v;}});
+Object.defineProperty(globalThis,'result',{get(){return activeTab()?.result??null},set(v){const t=activeTab();if(t)t.result=v;}});
+Object.defineProperty(globalThis,'display',{get(){return activeTab()?.display??'body'},set(v){const t=activeTab();if(t)t.display=v;}});
+Object.defineProperty(globalThis,'controller',{get(){return activeTab()?.controller??null},set(v){const t=activeTab();if(t)t.controller=v;}});
+function newTab(request){
+ return {id:uid(),request:request??blank(),result:null,display:'body',controller:null,pane:'params',dirty:false};
+}
+function openTab(request){
+ // Jika sudah ada tab untuk request ini, aktifkan saja
+ const existing=tabs.find(t=>t.request?.id===request?.id);
+ if(existing){activateTab(existing.id);return;}
+ const tab=newTab(request);
+ tabs.push(tab);
+ activateTab(tab.id);
+}
+function activateTab(id){
+ activeTabId=id;
+ renderTabBar();
+ const tab=activeTab();
+ if(tab){
+  loadIntoUI(tab.request);
+  renderResult();
+ }
+}
+function closeTab(id){
+ const idx=tabs.findIndex(t=>t.id===id);
+ if(idx<0)return;
+ const tab=tabs[idx];
+ if(tab.controller){tab.controller.abort();tab.controller=null;}
+ tabs.splice(idx,1);
+ if(!tabs.length){tabs.push(newTab());activeTabId=tabs[0].id;}
+ else if(activeTabId===id){activeTabId=tabs[Math.min(idx,tabs.length-1)].id;}
+ renderTabBar();
+ const t=activeTab();
+ if(t){loadIntoUI(t.request);renderResult();}
+}
+function renderTabBar(){
+ const bar=$('reqTabBar');
+ bar.replaceChildren();
+ for(const tab of tabs){
+  const btn=document.createElement('button');
+  btn.className='req-tab'+(tab.id===activeTabId?' active':'');
+  btn.setAttribute('role','tab');
+  btn.setAttribute('aria-selected',tab.id===activeTabId?'true':'false');
+  const req=tab.request;
+  const methodEl=document.createElement('span');
+  methodEl.className='tab-verb';
+  methodEl.textContent=req?.method??'GET';
+  methodEl.dataset.verb=req?.method??'GET';
+  const nameEl=document.createElement('span');
+  nameEl.className='tab-name';
+  nameEl.textContent=(tab.dirty?'● ':'')+((req?.name&&req.name!=='Request baru')?req.name:(req?.url||'Request baru'));
+  const close=document.createElement('button');
+  close.className='tab-close';
+  close.textContent='×';
+  close.setAttribute('aria-label','Tutup tab');
+  close.onclick=e=>{e.stopPropagation();closeTab(tab.id);};
+  btn.append(methodEl,nameEl,close);
+  btn.onclick=()=>activateTab(tab.id);
+  bar.append(btn);
+ }
+ // Tombol tambah tab baru
+ const add=document.createElement('button');
+ add.className='req-tab-add';
+ add.textContent='+';
+ add.setAttribute('aria-label','Tab baru');
+ add.onclick=()=>{tabs.push(newTab());activeTabId=tabs[tabs.length-1].id;renderTabBar();loadIntoUI(activeTab().request);renderResult();};
+ bar.append(add);
+}
+// --- End tab system ---
+let editingProfile='',pendingImport=null,importSequence=0;
 const collapsedFolders=new Set();
 const sessionCredentials=new Map();
 const templatePattern=/\{\{\s*([\w.-]+)\s*\}\}/g;
@@ -163,6 +240,8 @@ function request(){
  d.name=d.name.trim()||'Request tanpa nama';return d;
 }
 function switchPane(panel){
+ const tab=activeTab();
+ if(tab)tab.pane=panel;
  for(const b of $('tabs').querySelectorAll('[data-pane]'))b.classList.toggle('active',b.dataset.pane===panel);
  for(const x of document.querySelectorAll('[data-section]'))x.hidden=x.dataset.section!==panel;
  if(panel==='raw')renderRaw();
@@ -250,8 +329,14 @@ function renderCollection(){
  }
 }
 function load(d){
- if(controller){controller.abort();controller=null;$('send').textContent='Kirim ↗';}
- active=d;for(const k of fields)$(k).value=d[k];
+ openTab(d);
+}
+function loadIntoUI(d){
+ if(!d)return;
+ const tab=activeTab();
+ if(tab){tab.request=d;}
+ if(tab?.controller){tab.controller.abort();tab.controller=null;$('send').textContent='Kirim ↗';}
+ for(const k of fields)$(k).value=d[k];
  const [root]=scopeTrail(workspace.scopes,d.scopeId);
  collectionSelect(root.id);
  $('folder').value=scopePath(workspace.scopes,d.scopeId);
@@ -259,7 +344,10 @@ function load(d){
  const saved=workspace.requests.some(x=>x.id===d.id);
  $('del').disabled=!saved;
  $('dup').disabled=!saved;
- result=null;renderResult();renderCollection();renderEnvironments();renderRaw();show('');
+ renderTabBar();
+ renderCollection();renderEnvironments();renderRaw();show('');
+ showVariableStatus();
+ if(tab)switchPane(tab.pane??'params');
 }
 
 function renderRaw(){
@@ -333,25 +421,29 @@ function buildRequest(d){
  return {method:d.method,url:url.href,headers,body,timeout:d.timeout,...outgoingAuth(d)};
 }
 async function send(){
- if(controller){controller.abort();return;}
+ const tab=activeTab();
+ if(!tab)return;
+ if(tab.controller){tab.controller.abort();tab.controller=null;$('send').textContent='Kirim ↗';return;}
  let body,rules;
  try{const draft=request();rules=parseAssertions(draft.assertions);body=JSON.stringify(buildRequest(draft));}catch(e){show(errMsg(e));return;}
- const current=new AbortController();controller=current;$('send').textContent='Batalkan';show('Mengirim…');result=null;renderResult();
+ const current=new AbortController();tab.controller=current;$('send').textContent='Batalkan';show('Mengirim…');tab.result=null;renderResult();
  try{
   const resp=await fetch('/api/request',{method:'POST',headers:{'Content-Type':'application/json','X-Celi-Token':token},body,signal:current.signal});
   const data=await resp.json().catch(()=>({error:'Server lokal tidak merespons dengan benar.'}));
   if(!resp.ok)throw Error(data.error||'Request gagal.');
-  if(controller===current){result={...data,checks:evaluateAssertions(rules,data)};renderResult();show('Respons diterima.');}
- }catch(e){if(controller===current)show(e.name==='AbortError'?'Request dibatalkan.':errMsg(e));}
- finally{if(controller===current){controller=null;$('send').textContent='Kirim ↗';}}
+  if(tab.controller===current){tab.result={...data,checks:evaluateAssertions(rules,data)};renderResult();show('Respons diterima.');}
+ }catch(e){if(tab.controller===current)show(e.name==='AbortError'?'Request dibatalkan.':errMsg(e));}
+ finally{if(tab.controller===current){tab.controller=null;$('send').textContent='Kirim ↗';}}
 }
 $('tabs').onclick=e=>{if(e.target.dataset.pane)switchPane(e.target.dataset.pane);};
 $('auth').onchange=authUI;$('search').oninput=renderCollection;
 for(const field of ['user','secret'])$(field).oninput=()=>rememberCredentials(requestAuthFields(),$('user').value,$('secret').value);
 $('new').onclick=()=>{
  const root=$('collectionScope').value;
- const scopeId=active&&scopeTrail(workspace.scopes,active.scopeId)[0].id===root?active.scopeId:root;
- load({...blank(),scopeId,auth:{mode:'inherit'}});switchPane('params');$('name').select();
+ const req=blank();
+ if(active&&scopeTrail(workspace.scopes,active.scopeId)[0].id===root)req.scopeId=active.scopeId;
+ req.auth={mode:'inherit'};
+ openTab(req);switchPane('params');$('name').select();
 };
 $('save').onclick=()=>{try{
  const d=makeSafe(request());const i=workspace.requests.findIndex(x=>x.id===d.id);
@@ -652,4 +744,36 @@ $('downloadHTTP').onclick=()=>{try{
  download(formatHTTP(d),'text/plain',name+'.http');
  show('File .http diekspor.');
  }catch(e){show(errMsg(e));}};
-load(workspace.requests[0]??blank('Request pertama'));
+// Drag handle — resize request/response split
+(()=>{
+ const handle=$('dragHandle');
+ const panel=$('responsePanel');
+ const content=$('tabContent');
+ let dragging=false,startY=0,startH=0;
+ handle.addEventListener('mousedown',e=>{
+  dragging=true;startY=e.clientY;
+  startH=panel.getBoundingClientRect().height;
+  document.body.style.cursor='row-resize';
+  document.body.style.userSelect='none';
+ });
+ document.addEventListener('mousemove',e=>{
+  if(!dragging)return;
+  const delta=startY-e.clientY;
+  const newH=Math.max(80,Math.min(startH+delta,window.innerHeight*0.8));
+  panel.style.height=newH+'px';
+ });
+ document.addEventListener('mouseup',()=>{
+  if(!dragging)return;
+  dragging=false;
+  document.body.style.cursor='';
+  document.body.style.userSelect='';
+ });
+})();
+
+// Init tabs
+const firstRequest=workspace.requests[0]??blank('Request pertama');
+tabs=[newTab(firstRequest)];
+activeTabId=tabs[0].id;
+renderTabBar();
+loadIntoUI(tabs[0].request);
+renderResult();
