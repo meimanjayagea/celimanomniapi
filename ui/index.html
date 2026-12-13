@@ -52,10 +52,63 @@
   <section data-section="body" hidden><label for="body">Body <small>JSON atau teks</small></label><textarea id="body" spellcheck="false" placeholder='{"hello":"world"}'></textarea></section>
   <section data-section="auth" hidden>
    <label for="auth">Autentikasi <small>Kredensial berlaku selama halaman ini terbuka</small></label>
-   <select id="auth"><option value="inherit">Warisi dari induk</option><option value="none">Tidak ada</option><option value="bearer">Bearer Token</option><option value="basic">Basic Auth</option><option value="unsupported" disabled>Belum didukung</option></select>
+   <select id="auth">
+    <option value="inherit">Warisi dari induk</option>
+    <option value="none">Tidak ada</option>
+    <option value="bearer">Bearer Token</option>
+    <option value="basic">Basic Auth</option>
+    <option value="api-key">API Key</option>
+    <option value="oauth2-cc">OAuth 2.0 — Client Credentials</option>
+    <option value="oauth2-code">OAuth 2.0 — Authorization Code + PKCE</option>
+    <option value="digest">Digest Auth</option>
+    <option value="unsupported" disabled>Belum didukung</option>
+   </select>
    <p id="authSource" class="source-hint"></p>
-   <input id="user" placeholder="Username" aria-label="Username" autocomplete="off" hidden>
-   <input id="secret" type="password" placeholder="Token / Password" aria-label="Token atau password" autocomplete="off" hidden>
+   <!-- Bearer -->
+   <div id="authBearer" class="auth-fields" hidden>
+    <input id="secret" type="password" placeholder="Token / Password" aria-label="Token atau password" autocomplete="off">
+   </div>
+   <!-- Basic -->
+   <div id="authBasic" class="auth-fields" hidden>
+    <input id="user" placeholder="Username" aria-label="Username" autocomplete="off">
+    <input id="secretBasic" type="password" placeholder="Password" aria-label="Password" autocomplete="off">
+   </div>
+   <!-- API Key -->
+   <div id="authApiKey" class="auth-fields" hidden>
+    <div class="auth-row">
+     <input id="apiKeyName" placeholder="Nama header / param (mis. X-API-Key)" aria-label="Nama API key" autocomplete="off">
+     <select id="apiKeyIn"><option value="header">Header</option><option value="query">Query param</option></select>
+    </div>
+    <input id="apiKeyValue" type="password" placeholder="Nilai API key" aria-label="Nilai API key" autocomplete="off">
+   </div>
+   <!-- OAuth2 CC -->
+   <div id="authOAuth2CC" class="auth-fields" hidden>
+    <input id="o2ccTokenUrl" placeholder="Token URL (https://...)" aria-label="Token URL" autocomplete="off">
+    <div class="auth-row">
+     <input id="o2ccClientId" placeholder="Client ID" aria-label="Client ID" autocomplete="off">
+     <input id="o2ccClientSecret" type="password" placeholder="Client Secret" aria-label="Client Secret" autocomplete="off">
+    </div>
+    <input id="o2ccScope" placeholder="Scope (opsional, spasi-dipisah)" aria-label="Scope" autocomplete="off">
+    <div class="auth-token-status" id="o2ccStatus"></div>
+    <button id="o2ccFetch" class="auth-action">Ambil token</button>
+   </div>
+   <!-- OAuth2 Code + PKCE -->
+   <div id="authOAuth2Code" class="auth-fields" hidden>
+    <input id="o2codeAuthUrl" placeholder="Authorization URL (https://...)" aria-label="Auth URL" autocomplete="off">
+    <input id="o2codeTokenUrl" placeholder="Token URL (https://...)" aria-label="Token URL" autocomplete="off">
+    <div class="auth-row">
+     <input id="o2codeClientId" placeholder="Client ID" aria-label="Client ID" autocomplete="off">
+     <input id="o2codeClientSecret" type="password" placeholder="Client Secret (opsional)" aria-label="Client Secret" autocomplete="off">
+    </div>
+    <input id="o2codeScope" placeholder="Scope (opsional)" aria-label="Scope" autocomplete="off">
+    <div class="auth-token-status" id="o2codeStatus"></div>
+    <button id="o2codeAuth" class="auth-action">Authorize (buka browser)</button>
+   </div>
+   <!-- Digest -->
+   <div id="authDigest" class="auth-fields" hidden>
+    <input id="digestUser" placeholder="Username" aria-label="Username Digest" autocomplete="off">
+    <input id="digestSecret" type="password" placeholder="Password" aria-label="Password Digest" autocomplete="off">
+   </div>
   </section>
   <section data-section="env" hidden><label for="env">Variabel request <small>Non-rahasia · {{nama}}</small></label><textarea id="env" spellcheck="false" placeholder="host=https://api.example.com"></textarea></section>
   <section data-section="assertions" hidden>

@@ -109,3 +109,11 @@ dialog textarea{min-height:120px}
 .runner-row:last-child{border-bottom:0}
 #runnerResults{max-height:60vh;overflow-y:auto;min-width:min(400px,100%);margin:8px 0}
 #runnerStatus{color:var(--muted);font-size:12px;margin:0 0 4px}
+.auth-fields{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.auth-fields input,.auth-fields select{width:100%}
+.auth-row{display:flex;gap:8px}
+.auth-row input,.auth-row select{flex:1;min-width:0}
+.auth-action{align-self:flex-start;margin-top:4px}
+.auth-token-status{font-size:12px;min-height:1.4em;padding:4px 0;color:var(--muted)}
+.auth-token-status.ok{color:var(--method-get)}
+.auth-token-status.err{color:var(--failure)}

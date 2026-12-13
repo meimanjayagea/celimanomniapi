@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"crypto/md5"
 	"crypto/rand"
 	"crypto/subtle"
 	"embed"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -29,14 +31,31 @@ import (
 var ui embed.FS
 
 type Request struct {
-	Method   string            `json:"method"`
-	URL      string            `json:"url"`
-	Headers  map[string]string `json:"headers"`
-	Body     string            `json:"body"`
-	Timeout  int               `json:"timeout"`
-	AuthMode string            `json:"authMode"`
-	AuthUser string            `json:"authUser"`
-	Secret   string            `json:"secret"`
+	Method      string            `json:"method"`
+	URL         string            `json:"url"`
+	Headers     map[string]string `json:"headers"`
+	Body        string            `json:"body"`
+	Timeout     int               `json:"timeout"`
+	AuthMode    string            `json:"authMode"`
+	AuthUser    string            `json:"authUser"`
+	Secret      string            `json:"secret"`
+	ApiKeyName  string            `json:"apiKeyName"`
+	ApiKeyIn    string            `json:"apiKeyIn"`
+}
+
+// OAuth2 client-credentials request from frontend
+type OAuth2CCReq struct {
+	TokenURL     string `json:"tokenUrl"`
+	ClientID     string `json:"clientId"`
+	ClientSecret string `json:"clientSecret"`
+	Scope        string `json:"scope"`
+	Timeout      int    `json:"timeout"`
+}
+
+type OAuth2Token struct {
+	AccessToken string `json:"access_token"`
+	TokenType   string `json:"token_type"`
+	ExpiresIn   int    `json:"expires_in,omitempty"`
 }
 type Result struct {
 	Status    string      `json:"status"`
@@ -98,6 +117,36 @@ func exchange(ctx context.Context, in Request) (Result, error) {
 		req.Header.Set("Authorization", "Bearer "+in.Secret)
 	case "basic":
 		req.SetBasicAuth(in.AuthUser, in.Secret)
+	case "api-key-header":
+		if in.ApiKeyName == "" || in.Secret == "" {
+			return Result{}, errors.New("Masukkan nama dan nilai API Key.")
+		}
+		req.Header.Set(in.ApiKeyName, in.Secret)
+	case "api-key-query":
+		if in.ApiKeyName == "" || in.Secret == "" {
+			return Result{}, errors.New("Masukkan nama dan nilai API Key.")
+		}
+		q := req.URL.Query()
+		q.Set(in.ApiKeyName, in.Secret)
+		req.URL.RawQuery = q.Encode()
+	case "digest":
+		if in.AuthUser == "" {
+			return Result{}, errors.New("Masukkan username Digest Auth.")
+		}
+		// First pass: get WWW-Authenticate challenge
+		probeClient := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		probeReq, _ := http.NewRequestWithContext(ctx, in.Method, u.String(), nil)
+		probeResp, probeErr := probeClient.Do(probeReq)
+		if probeErr == nil {
+			defer probeResp.Body.Close()
+			io.Copy(io.Discard, probeResp.Body)
+			if probeResp.StatusCode == 401 {
+				challenge := probeResp.Header.Get("WWW-Authenticate")
+				if digest, err := buildDigestAuth(challenge, in.Method, u.RequestURI(), in.AuthUser, in.Secret); err == nil {
+					req.Header.Set("Authorization", digest)
+				}
+			}
+		}
 	default:
 		return Result{}, errors.New("Mode auth tidak valid.")
 	}
@@ -152,6 +201,243 @@ func exchange(ctx context.Context, in Request) (Result, error) {
 	milestones = append(milestones, Timing{Phase: "finished", MS: duration})
 	return Result{Status: resp.Status, Duration: duration, Headers: resp.Header, Body: string(data), Bytes: len(data), Truncated: cut, Timeline: milestones}, nil
 }
+func buildDigestAuth(challenge, method, uri, user, password string) (string, error) {
+	if !strings.HasPrefix(strings.ToLower(challenge), "digest ") {
+		return "", errors.New("bukan Digest challenge")
+	}
+	params := map[string]string{}
+	for _, part := range strings.Split(challenge[7:], ",") {
+		part = strings.TrimSpace(part)
+		idx := strings.IndexByte(part, '=')
+		if idx < 0 {
+			continue
+		}
+		key := strings.TrimSpace(part[:idx])
+		val := strings.Trim(strings.TrimSpace(part[idx+1:]), `"`)
+		params[key] = val
+	}
+	realm := params["realm"]
+	nonce := params["nonce"]
+	qop := params["qop"]
+	nc := "00000001"
+	cnonce := hex.EncodeToString(func() []byte { b := make([]byte, 8); rand.Read(b); return b }())
+	h := func(s string) string { return fmt.Sprintf("%x", md5.Sum([]byte(s))) }
+	ha1 := h(user + ":" + realm + ":" + password)
+	ha2 := h(method + ":" + uri)
+	var response string
+	if strings.Contains(qop, "auth") {
+		response = h(ha1 + ":" + nonce + ":" + nc + ":" + cnonce + ":auth:" + ha2)
+	} else {
+		response = h(ha1 + ":" + nonce + ":" + ha2)
+	}
+	hdr := fmt.Sprintf(`Digest username="%s", realm="%s", nonce="%s", uri="%s", response="%s"`,
+		user, realm, nonce, uri, response)
+	if strings.Contains(qop, "auth") {
+		hdr += fmt.Sprintf(`, qop=auth, nc=%s, cnonce="%s"`, nc, cnonce)
+	}
+	return hdr, nil
+}
+
+func handleOAuth2CC(w http.ResponseWriter, r *http.Request, host, token string) {
+	if r.Header.Get("Origin") != "http://"+host || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Celi-Token")), []byte(token)) != 1 {
+		http.Error(w, "Forbidden", 403)
+		return
+	}
+	var req OAuth2CCReq
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536))
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if dec.Decode(&req) != nil || dec.Decode(new(any)) != io.EOF {
+		w.WriteHeader(400)
+		json.NewEncoder(w).Encode(map[string]string{"error": "Request JSON tidak valid."})
+		return
+	}
+	tu, err := url.Parse(req.TokenURL)
+	if err != nil || tu.Hostname() == "" || (tu.Scheme != "https" && tu.Scheme != "http") {
+		w.WriteHeader(422)
+		json.NewEncoder(w).Encode(map[string]string{"error": "Token URL tidak valid."})
+		return
+	}
+	timeout := req.Timeout
+	if timeout < 1 || timeout > 60 {
+		timeout = 15
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(timeout)*time.Second)
+	defer cancel()
+	form := url.Values{"grant_type": {"client_credentials"}}
+	if req.Scope != "" {
+		form.Set("scope", req.Scope)
+	}
+	tokenReq, _ := http.NewRequestWithContext(ctx, "POST", tu.String(), strings.NewReader(form.Encode()))
+	tokenReq.SetBasicAuth(req.ClientID, req.ClientSecret)
+	tokenReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	tokenReq.Header.Set("Accept", "application/json")
+	client := &http.Client{Transport: transport, Timeout: time.Duration(timeout+2) * time.Second}
+	resp, err := client.Do(tokenReq)
+	if err != nil {
+		w.WriteHeader(502)
+		json.NewEncoder(w).Encode(map[string]string{"error": "Gagal menghubungi token endpoint: " + err.Error()})
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 65536))
+	if resp.StatusCode != 200 {
+		w.WriteHeader(502)
+		json.NewEncoder(w).Encode(map[string]string{"error": "Token endpoint error " + resp.Status + ": " + string(body)})
+		return
+	}
+	var tok OAuth2Token
+	if json.Unmarshal(body, &tok) != nil || tok.AccessToken == "" {
+		w.WriteHeader(502)
+		json.NewEncoder(w).Encode(map[string]string{"error": "Respons token tidak valid."})
+		return
+	}
+	json.NewEncoder(w).Encode(tok)
+}
+
+// OAuth2 Authorization Code — state store (in-memory, per server lifetime)
+var oauth2States sync.Map // state string -> redirect chan
+
+func handleOAuth2Callback(w http.ResponseWriter, r *http.Request) {
+	code := r.URL.Query().Get("code")
+	state := r.URL.Query().Get("state")
+	errParam := r.URL.Query().Get("error")
+	if state == "" {
+		http.Error(w, "Missing state", 400)
+		return
+	}
+	val, ok := oauth2States.LoadAndDelete(state)
+	if !ok {
+		http.Error(w, "Unknown or expired state", 400)
+		return
+	}
+	ch := val.(chan string)
+	if errParam != "" {
+		ch <- "error:" + errParam
+	} else {
+		ch <- code
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(`<!doctype html><html><head><title>CeliOmniAPI Auth</title></head><body style="font-family:system-ui;padding:40px;background:#111;color:#eee"><h2>✓ Autentikasi berhasil</h2><p>Kembali ke CeliOmniAPI. Tab ini bisa ditutup.</p><script>window.close()</script></body></html>`))
+}
+
+func handleOAuth2Code(w http.ResponseWriter, r *http.Request, host, token string) {
+	if r.Header.Get("Origin") != "http://"+host || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Celi-Token")), []byte(token)) != 1 {
+		http.Error(w, "Forbidden", 403)
+		return
+	}
+	var req struct {
+		TokenURL     string `json:"tokenUrl"`
+		ClientID     string `json:"clientId"`
+		ClientSecret string `json:"clientSecret"`
+		Code         string `json:"code"`
+		RedirectURI  string `json:"redirectUri"`
+		CodeVerifier string `json:"codeVerifier"`
+		Timeout      int    `json:"timeout"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536))
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if dec.Decode(&req) != nil || dec.Decode(new(any)) != io.EOF {
+		w.WriteHeader(400)
+		json.NewEncoder(w).Encode(map[string]string{"error": "Request JSON tidak valid."})
+		return
+	}
+	timeout := req.Timeout
+	if timeout < 1 || timeout > 60 {
+		timeout = 30
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(timeout)*time.Second)
+	defer cancel()
+	form := url.Values{
+		"grant_type":   {"authorization_code"},
+		"code":         {req.Code},
+		"redirect_uri": {req.RedirectURI},
+		"client_id":    {req.ClientID},
+	}
+	if req.CodeVerifier != "" {
+		form.Set("code_verifier", req.CodeVerifier)
+	}
+	tokenReq, _ := http.NewRequestWithContext(ctx, "POST", req.TokenURL, strings.NewReader(form.Encode()))
+	if req.ClientSecret != "" {
+		tokenReq.SetBasicAuth(req.ClientID, req.ClientSecret)
+	}
+	tokenReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	tokenReq.Header.Set("Accept", "application/json")
+	client := &http.Client{Transport: transport}
+	resp, err := client.Do(tokenReq)
+	if err != nil {
+		w.WriteHeader(502)
+		json.NewEncoder(w).Encode(map[string]string{"error": "Gagal menukar code: " + err.Error()})
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 65536))
+	if resp.StatusCode != 200 {
+		w.WriteHeader(502)
+		json.NewEncoder(w).Encode(map[string]string{"error": "Token endpoint error " + resp.Status + ": " + string(body)})
+		return
+	}
+	var tok OAuth2Token
+	if json.Unmarshal(body, &tok) != nil || tok.AccessToken == "" {
+		w.WriteHeader(502)
+		json.NewEncoder(w).Encode(map[string]string{"error": "Respons token tidak valid."})
+		return
+	}
+	json.NewEncoder(w).Encode(tok)
+}
+
+func handleOAuth2State(w http.ResponseWriter, r *http.Request, host, token string) {
+	if r.Header.Get("Origin") != "http://"+host || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Celi-Token")), []byte(token)) != 1 {
+		http.Error(w, "Forbidden", 403)
+		return
+	}
+	stateBytes := make([]byte, 16)
+	rand.Read(stateBytes)
+	state := base64.RawURLEncoding.EncodeToString(stateBytes)
+	ch := make(chan string, 1)
+	oauth2States.Store(state, ch)
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	json.NewEncoder(w).Encode(map[string]string{"state": state})
+	// Auto-expire after 5 minutes
+	go func() {
+		time.Sleep(5 * time.Minute)
+		if _, loaded := oauth2States.LoadAndDelete(state); loaded {
+			close(ch)
+		}
+	}()
+}
+
+func handleOAuth2Wait(w http.ResponseWriter, r *http.Request, host, token string) {
+	if r.Header.Get("Origin") != "http://"+host || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Celi-Token")), []byte(token)) != 1 {
+		http.Error(w, "Forbidden", 403)
+		return
+	}
+	state := r.URL.Query().Get("state")
+	val, ok := oauth2States.Load(state)
+	if !ok {
+		http.Error(w, "Unknown state", 404)
+		return
+	}
+	ch := val.(chan string)
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	select {
+	case code, open := <-ch:
+		if !open {
+			w.WriteHeader(408)
+			json.NewEncoder(w).Encode(map[string]string{"error": "State expired."})
+			return
+		}
+		if strings.HasPrefix(code, "error:") {
+			w.WriteHeader(400)
+			json.NewEncoder(w).Encode(map[string]string{"error": code[6:]})
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]string{"code": code})
+	case <-r.Context().Done():
+		w.WriteHeader(408)
+		json.NewEncoder(w).Encode(map[string]string{"error": "Timeout menunggu callback."})
+	}
+}
+
 func muxFor(host, token string) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -161,8 +447,32 @@ func muxFor(host, token string) *http.ServeMux {
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
 		w.Header().Set("Referrer-Policy", "no-referrer")
+		if r.URL.Path == "/api/oauth2/callback" {
+			handleOAuth2Callback(w, r)
+			return
+		}
+		if r.URL.Path == "/api/oauth2/token-cc" {
+			if r.Method != "POST" { http.Error(w, "Method not allowed", 405); return }
+			handleOAuth2CC(w, r, host, token)
+			return
+		}
+		if r.URL.Path == "/api/oauth2/token-code" {
+			if r.Method != "POST" { http.Error(w, "Method not allowed", 405); return }
+			handleOAuth2Code(w, r, host, token)
+			return
+		}
+		if r.URL.Path == "/api/oauth2/state" {
+			if r.Method != "POST" { http.Error(w, "Method not allowed", 405); return }
+			handleOAuth2State(w, r, host, token)
+			return
+		}
+		if r.URL.Path == "/api/oauth2/wait" {
+			if r.Method != "GET" { http.Error(w, "Method not allowed", 405); return }
+			handleOAuth2Wait(w, r, host, token)
+			return
+		}
 		if r.URL.Path == "/api/request" {
 			if r.Method != "POST" {
 				http.Error(w, "Method not allowed", 405)
