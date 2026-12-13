@@ -10,16 +10,25 @@ API workbench lokal, tanpa akun dan tanpa cloud sync. UI tiga panel terinspirasi
 ## Yang tersedia
 - GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS melalui mesin lokal; respons status, waktu, ukuran, header, JSON yang dirapikan, atau teks. Respons dibatasi 2 MiB.
 - Query params, headers, body, variabel non-rahasia per request, Bearer/Basic, timeout 1–60 detik, dan pembatalan. Redirect otomatis tidak aktif, sehingga status 3xx bisa diperiksa tanpa mengirim ulang kredensial.
-- Koleksi lokal di penyimpanan profil browser. Ekspor JSON untuk cadangan atau Git. Mengganti profil browser, menghapus data browser, atau mengganti port membuat koleksi tidak langsung terlihat; impor cadangan JSON jika diperlukan.
-- Impor satu file Bruno `.bru` subset HTTP (meta, metode, headers, query, body JSON/teks, tanpa auth warisan). Impor bersifat satu arah dan file sumber tidak disentuh; blok di luar subset ditolak. Tidak ada eksekusi skrip.
+- Koleksi dan profil environment tersimpan di browser. **Ekspor JSON** mencadangkan struktur koleksi, request, variabel non-rahasia, dan mode auth. Profil environment dan kredensial sesi berada di luar cadangan. Data lama dan cadangan JSON v1 masih bisa dibuka.
+- Impor file Bruno `.bru` untuk request HTTP. Jika file memakai auth warisan, buka folder induknya supaya metadata koleksi dan folder bisa dibaca. Impor membuat salinan lokal, dan skrip dalam sumber tetap tidak dijalankan.
 
-### Impor Postman (baru di v0.1.1)
+### Folder, HTTP, dan pengujian respons
+
+- Pilih **Koleksi** dan isi **Folder** saat menyimpan request, misalnya `Users / Admin`. **Buka folder** membaca `bruno.json`, `collection.bru`, `folder.bru`, request `.bru`/`.http`, dan environment `.bru`. Folder bernama sama pada dua koleksi punya identitas masing-masing. Pratinjau menunjukkan file yang dilewati dan alasannya.
+- **Impor file** menerima file `.http` berisi metode dan URL absolut, header, body teks/JSON, variabel `@nama = nilai`, serta beberapa request yang dipisah dengan `###`. Tab **Raw .http** menampilkan dan mengunduh request aktif. Kredensial dari Auth dan nilai profil environment tidak disertakan.
+- Buat profil lewat **Kelola** di sebelah **Environment** atau impor file environment Postman. Environment yang berasal dari folder Bruno ditawarkan saat koleksi itu dipilih. Urutan prioritas dari rendah ke tinggi adalah koleksi → environment aktif → folder induk sampai folder terdekat → **Vars** request. Di bawah URL, aplikasi menunjukkan asal nilai yang terpilih.
+- **Pengaturan koleksi** membuka editor variabel dan auth koleksi atau folder. Pada request, pilih **Warisi dari induk**, **Tidak ada**, **Bearer Token**, atau **Basic Auth**. Tab **Auth** memperlihatkan sumber auth. Kredensial yang diisi untuk sumber warisan dapat dipakai kembali oleh request lain yang memakai sumber yang sama selama halaman terbuka. Restart atau muat ulang halaman untuk mengakhiri sesi kredensial.
+- Tab **Assert** mengecek status HTTP, durasi dalam milidetik, header, atau body JSON. Contoh `status == 200`, `body.items[0].id isDefined`, `headers.content-type contains "application/json"`, dan `duration < 500`. Hasil muncul di tab **Assert** pada panel respons.
+- Tab **Timeline** menampilkan waktu koneksi, request terkirim, byte pertama, dan respons selesai. Tema terang, gelap, dan sistem tersedia di header.
+
+### Impor Postman
 - Di Postman, ekspor koleksi sebagai **Collection v2.1 JSON**, tanpa kredensial. Buka **Impor** di CeliOmniAPI lalu pilih file tersebut. Impor menampilkan jumlah item yang didukung dan yang dilewati sebelum disimpan; tidak menjalankan request atau menulis file sumber.
-- Mendukung request HTTP tanpa auth bawaan, nama/path folder, URL mentah beserta query aktif, header aktif, serta body raw. Folder tampil sebagai awalan nama. Nilai variabel tidak disalin; isi nilai non-rahasia di **Vars**, dan masukkan kredensial untuk request manual melalui tab **Auth**.
-- Item dengan konfigurasi auth (termasuk yang diwariskan), skrip aktif, mode body selain raw, atau parameter URL nonaktif tidak diimpor. Belum mendukung impor environment Postman, format v3 Local View, atau pengeksporan kembali ke Postman.
+- Mendukung hierarki folder, variabel default koleksi, URL mentah dengan query aktif, header aktif, body raw, serta mode auth Basic, Bearer, dan No Auth pada koleksi, folder, atau request. Referensi variabel auth dapat muncul sebagai petunjuk, dan nilai kredensial diisi melalui tab **Auth** saat diperlukan.
+- Pratinjau melaporkan request dengan skrip aktif, mode auth yang belum didukung, body selain raw, atau parameter URL nonaktif. Dukungan file koleksi saat ini mencakup Postman v2.1 JSON dan folder Bruno `.bru`. Postman v3 Local View dan Bruno OpenCollection YAML belum didukung.
 
 ## Keamanan dan batas
-Gunakan tab Auth untuk Bearer atau Basic; token/password tab ini tidak disimpan atau ikut ekspor. Jangan masukkan rahasia di Body, URL, Params, Headers atau Vars. Penyaringan nama parameter bukan deteksi rahasia yang lengkap. Pakai HTTPS untuk kredensial. Hanya kirim ke endpoint yang berhak Anda akses. Mesin lokal hanya menerima koneksi melalui loopback dan memeriksa Origin serta token sesi lokal. Belum memakai OS Keychain; belum ada update otomatis atau dukungan browser cloud. Jangan mengekspos port ini ke jaringan.
+Gunakan tab Auth atau pengaturan induk untuk Bearer atau Basic. Username, token, dan password yang diisi di sana hanya hidup di memori halaman. Impor menyaring variabel yang ditandai rahasia, nama kredensial umum, dan referensi auth yang dikenali pada ruang lingkup impor. Jangan masukkan rahasia di Body, URL, Params, Headers, atau Vars. Pakai HTTPS untuk kredensial. Hanya kirim ke endpoint yang berhak Anda akses. Mesin lokal hanya menerima koneksi melalui loopback dan memeriksa Origin serta token sesi lokal.
 
 ## Build dari source
 Butuh Go 1.23 atau lebih baru, tanpa dependensi pihak ketiga:
@@ -33,7 +42,9 @@ GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -buildvcs=false -trimpath -o Ce
 ```
 Uji browser opsional dari Linux: build binary lokal, lalu jalankan `python3 tests/browser.py` dengan Playwright Python dan Chromium. Gunakan fixture lokal, bukan API produksi.
 
+Uji impor, prioritas variabel, dan auth warisan dengan fixture dummy melalui `node tests/collections.test.cjs`. Tes backend `go test ./...` menguji header pada endpoint loopback.
+
 ## Berikutnya
-1. CLI runner deterministik untuk koleksi CI dan fixture kompatibilitas berformat teks.
-2. Editor folder .bru/.http dengan deteksi konflik, serta import Postman. Tambah tab GraphQL dan mock OpenAPI setelah REST stabil.
-3. VS Code, web, protokol lain, scripting terbatas, dan sync sebagai milestone terpisah.
+1. Editor koleksi dua arah untuk file `.bru`/`.http`, deteksi konflik, integrasi Git, dan penyimpanan kredensial OS.
+2. Collection Runner, CLI untuk CI, serta dukungan GraphQL, OpenAPI, mock, dan protokol lain.
+3. Sandbox skrip, aplikasi desktop native, ekstensi VS Code, web mandiri, dan sinkronisasi.

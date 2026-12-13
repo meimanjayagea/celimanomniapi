@@ -17,7 +17,7 @@ class DemoHandler(http.server.BaseHTTPRequestHandler):
         calls.append(self.path)
         if self.path == "/slow":
             time.sleep(4)
-        payload = json.dumps({"path": self.path, "method": "GET"}).encode()
+        payload = json.dumps({"path": self.path, "method": "GET", "auth_ok": self.headers.get("Authorization") == "Bearer demo-secret"}).encode()
         self.send_response(200)
         self.send_header("X-Demo", "ok")
         self.end_headers()
@@ -94,30 +94,37 @@ def run():
             expect(page.locator("#name")).to_have_value("Bruno sample")
             page.locator("#pick").set_input_files({"name":"unsupported.bru","mimeType":"text/plain","buffer":safe+b"script:pre-request {\n  anything\n}\n"})
             expect(page.locator("#notice")).to_contain_text("belum didukung")
-            assert len(json.loads(page.evaluate("localStorage.getItem('celi-omniapi.collections.v1')")))==3
+            assert len(json.loads(page.evaluate("localStorage.getItem('celi-omniapi.workspace.v2')"))["requests"])==3
             pm={"info":{"name":"Fixtures","schema":"https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
-                "variable":[{"key":"host","value":"do-not-import-this-value"}], "item":[
+                "variable":[{"key":"host","value":endpoint},{"key":"loginValue","value":"do-not-import-this-value"}], "item":[
                 {"name":"Folder","item":[{"name":"Echo","request":{"method":"GET","url":{"raw":"{{host}}/echo?tag=a&tag=b&empty="}}}]},
                 {"name":"Scripted","event":[{"listen":"test","script":{"exec":["ignored"]}}],"request":{"method":"GET","url":endpoint+"/scripted"}},
-                {"name":"Bearer folder","auth":{"type":"bearer"},"item":[{"name":"Secret","request":{"method":"GET","url":endpoint+"/secret"}}]},
+                {"name":"Bearer folder","auth":{"type":"bearer","bearer":[{"key":"token","value":"{{loginValue}}"}]},"item":[{"name":"Secret","request":{"method":"GET","url":endpoint+"/secret"}}]},
                 {"name":"Disabled query","request":{"method":"GET","url":{"raw":endpoint+"/echo?disabled=1","query":[{"key":"disabled","value":"1","disabled":True}]}}}]}
             pm_file={"name":"postman_collection.json","mimeType":"application/json","buffer":json.dumps(pm).encode()}
-            page.once("dialog",lambda d:d.dismiss())
             page.locator("#pick").set_input_files(pm_file)
+            page.locator("#cancelImport").click()
             expect(page.locator("#notice")).to_have_text("Impor dibatalkan.")
             before_import=len(calls)
-            page.once("dialog",lambda d:d.accept())
             page.locator("#pick").set_input_files(pm_file)
-            expect(page.locator("#name")).to_have_value("Folder / Echo")
-            expect(page.locator("#notice")).to_contain_text("Dilewati 3")
+            page.locator("#applyImport").click()
+            expect(page.locator("#name")).to_have_value("Echo")
+            expect(page.locator("#notice")).to_contain_text("Dilewati 2")
             assert len(calls)==before_import
             assert "do-not-import-this-value" not in page.evaluate("JSON.stringify(localStorage)")
             page.locator("#send").click()
-            expect(page.locator("#notice")).to_have_text("Variabel belum diisi: host")
-            page.locator("#tabs [data-pane=env]").click()
-            page.locator("#env").fill("host="+endpoint)
-            page.locator("#send").click()
             expect(page.locator("#output")).to_contain_text("/echo?tag=a&tag=b&empty=")
+            page.locator("#collection").get_by_role("button",name="GET Secret").click()
+            before_secret=len(calls)
+            page.locator("#send").click()
+            expect(page.locator("#notice")).to_contain_text("Isi Bearer token untuk Bearer folder")
+            assert len(calls)==before_secret
+            page.locator("#tabs [data-pane=auth]").click()
+            expect(page.locator("#authSource")).to_contain_text("folder Bearer folder")
+            page.locator("#secret").fill("demo-secret")
+            page.locator("#send").click()
+            expect(page.locator("#output")).to_contain_text('"auth_ok": true')
+            assert "demo-secret" not in page.evaluate("JSON.stringify(localStorage)")
             page.locator("#new").click()
             page.locator("#url").fill(endpoint+"/slow")
             page.locator("#send").click()
@@ -127,6 +134,43 @@ def run():
             page.locator("#timeout").fill("1")
             page.locator("#send").click()
             expect(page.locator("#notice")).to_contain_text("batas waktu")
+
+            page.locator("#new").click()
+            page.locator("#name").fill("HTTP fixture")
+            page.locator("#folder").fill("Fixtures / HTTP")
+            page.locator("#manageEnv").click()
+            page.locator("#envName").fill("Lokal")
+            page.locator("#envVars").fill("host="+endpoint+"\ntag=profile")
+            page.locator("#saveEnv").click()
+            page.locator("#url").fill("{{host}}/echo?tag={{tag}}")
+            expect(page.locator("#urlVariables")).to_contain_text("{{host}} terisi")
+            page.locator("#tabs [data-pane=env]").click()
+            page.locator("#env").fill("tag=request")
+            page.locator("#tabs [data-pane=assertions]").click()
+            page.locator("#assertions").fill('status == 200\nbody.path == "/echo?tag=request"\nbody.missing isDefined')
+            page.locator("#save").click()
+            expect(page.locator("#collection")).to_contain_text("Fixtures")
+            page.locator("#send").click()
+            expect(page.locator("#assertTab")).to_have_text("Assert 2/3")
+            page.locator("#assertTab").click()
+            expect(page.locator("#responseDetails")).to_contain_text("Gagal")
+            page.locator("#timelineTab").click()
+            expect(page.locator("#responseDetails")).to_contain_text("Byte respons pertama")
+            expect(page.locator("#responseDetails")).to_contain_text("Respons selesai")
+            page.locator("#tabs [data-pane=raw]").click()
+            with page.expect_download() as event:
+                page.locator("#downloadHTTP").click()
+            snippet = Path(event.value.path()).read_text()
+            assert "@tag = request" in snippet and "GET {{host}}/echo?tag={{tag}}" in snippet
+            assert "Authorization" not in snippet and endpoint not in snippet
+            multi = (snippet+"\n\n### Response headers\nHEAD {{host}}/echo HTTP/1.1").encode()
+            page.locator("#pick").set_input_files({"name":"sample.http","mimeType":"text/plain","buffer":multi})
+            expect(page.locator("#notice")).to_contain_text("2 request diimpor")
+            expect(page.locator("#collection")).to_contain_text("Response headers")
+            page.locator("#theme").select_option("light")
+            page.reload()
+            expect(page.locator("html")).to_have_attribute("data-theme", "light")
+            expect(page.locator("#environment option:checked")).to_have_text("Lokal")
             page.set_viewport_size({"width":390,"height":844})
             assert page.evaluate("document.documentElement.scrollWidth <= 390")
             assert not errors, errors

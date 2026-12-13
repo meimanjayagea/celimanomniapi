@@ -27,6 +27,34 @@ func TestExchangeRedirectNeverForwardsBasicAuth(t *testing.T) {
 	}
 }
 
+func TestExchangeEffectiveAuth(t *testing.T) {
+	got := make(chan string, 1)
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got <- r.Header.Get("Authorization")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer endpoint.Close()
+
+	for _, fixture := range []struct {
+		mode, user, secret, header string
+	}{
+		{"bearer", "", "dummy-token", "Bearer dummy-token"},
+		{"basic", "fixture", "sample", "Basic Zml4dHVyZTpzYW1wbGU="},
+		{"none", "", "", ""},
+	} {
+		result, err := exchange(context.Background(), Request{
+			Method: "GET", URL: endpoint.URL, Timeout: 3,
+			AuthMode: fixture.mode, AuthUser: fixture.user, Secret: fixture.secret,
+		})
+		if err != nil || !strings.HasPrefix(result.Status, "204") {
+			t.Fatalf("%s: response %+v, error %v", fixture.mode, result, err)
+		}
+		if header := <-got; header != fixture.header {
+			t.Errorf("%s: Authorization = %q, want %q", fixture.mode, header, fixture.header)
+		}
+	}
+}
+
 func TestResponseCap(t *testing.T) {
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(strings.Repeat("x", limit+42)))
@@ -35,6 +63,34 @@ func TestResponseCap(t *testing.T) {
 	result, err := exchange(context.Background(), Request{Method: "GET", URL: s.URL, Timeout: 3})
 	if err != nil || !result.Truncated || len(result.Body) != limit {
 		t.Fatal("response size cap did not apply", err)
+	}
+}
+
+func TestExchangeTimeline(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("done"))
+	}))
+	defer server.Close()
+
+	for _, connection := range []string{"connected", "reused"} {
+		result, err := exchange(context.Background(), Request{Method: "GET", URL: server.URL, Timeout: 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []string{"start", connection, "sent", "first-byte", "finished"}
+		if len(result.Timeline) != len(want) {
+			t.Fatalf("timeline = %+v, want %v", result.Timeline, want)
+		}
+		last := int64(0)
+		for i, timing := range result.Timeline {
+			if timing.Phase != want[i] || timing.MS < last || timing.MS > result.Duration {
+				t.Fatalf("invalid milestone %+v in %+v", timing, result.Timeline)
+			}
+			last = timing.MS
+		}
+		if last != result.Duration {
+			t.Fatalf("finished at %d ms, total %d ms", last, result.Duration)
+		}
 	}
 }
 

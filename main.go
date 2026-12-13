@@ -14,12 +14,14 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -43,6 +45,12 @@ type Result struct {
 	Body      string      `json:"body"`
 	Bytes     int         `json:"bytes"`
 	Truncated bool        `json:"truncated"`
+	Timeline  []Timing    `json:"timeline"`
+}
+
+type Timing struct {
+	Phase string `json:"phase"`
+	MS    int64  `json:"ms"`
 }
 
 var methods = map[string]bool{"GET": true, "POST": true, "PUT": true, "PATCH": true, "DELETE": true, "HEAD": true, "OPTIONS": true}
@@ -95,6 +103,29 @@ func exchange(ctx context.Context, in Request) (Result, error) {
 	}
 	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	start := time.Now()
+	var timingMu sync.Mutex
+	timeline := []Timing{{Phase: "start"}}
+	record := func(phase string) {
+		timingMu.Lock()
+		defer timingMu.Unlock()
+		timeline = append(timeline, Timing{Phase: phase, MS: time.Since(start).Milliseconds()})
+	}
+	trace := &httptrace.ClientTrace{
+		GotConn: func(info httptrace.GotConnInfo) {
+			if info.Reused {
+				record("reused")
+			} else {
+				record("connected")
+			}
+		},
+		WroteRequest: func(info httptrace.WroteRequestInfo) {
+			if info.Err == nil {
+				record("sent")
+			}
+		},
+		GotFirstResponseByte: func() { record("first-byte") },
+	}
+	req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
 	resp, err := client.Do(req)
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
@@ -114,7 +145,12 @@ func exchange(ctx context.Context, in Request) (Result, error) {
 	if cut {
 		data = data[:limit]
 	}
-	return Result{Status: resp.Status, Duration: time.Since(start).Milliseconds(), Headers: resp.Header, Body: string(data), Bytes: len(data), Truncated: cut}, nil
+	timingMu.Lock()
+	duration := time.Since(start).Milliseconds()
+	milestones := append([]Timing(nil), timeline...)
+	timingMu.Unlock()
+	milestones = append(milestones, Timing{Phase: "finished", MS: duration})
+	return Result{Status: resp.Status, Duration: duration, Headers: resp.Header, Body: string(data), Bytes: len(data), Truncated: cut, Timeline: milestones}, nil
 }
 func muxFor(host, token string) *http.ServeMux {
 	mux := http.NewServeMux()
@@ -161,7 +197,13 @@ func muxFor(host, token string) *http.ServeMux {
 			http.Error(w, "Method not allowed", 405)
 			return
 		}
-		files := map[string][2]string{"/": {"index.html", "text/html"}, "/app.js": {"app.js", "text/javascript"}, "/style.css": {"style.css", "text/css"}}
+		files := map[string][2]string{
+			"/":               {"index.html", "text/html"},
+			"/app.js":         {"app.js", "text/javascript"},
+			"/collections.js": {"collections.js", "text/javascript"},
+			"/workbench.js":   {"workbench.js", "text/javascript"},
+			"/style.css":      {"style.css", "text/css"},
+		}
 		f, ok := files[r.URL.Path]
 		if !ok {
 			http.NotFound(w, r)
