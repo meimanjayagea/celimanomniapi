@@ -1,12 +1,111 @@
-<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="celi-token" content="__CELI_TOKEN__"><title>CeliOmniAPI</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
-<body><header class="mast"><div class="mark" aria-hidden="true">◈</div><div><strong>CeliOmniAPI</strong><small>API WORKBENCH</small></div><span class="local"><i></i> Lokal · tanpa akun</span></header>
-<div class="work"><aside><div class="sidetop"><h2>Koleksi</h2><button id="new" title="Request baru" aria-label="Request baru">＋</button></div><input id="search" placeholder="Cari request…" aria-label="Cari request"><div id="collection"></div><div class="import"><button id="import">Impor</button><button id="export">Ekspor JSON</button><input type="file" id="pick" accept=".json,.bru" hidden></div></aside>
-<main><div class="crumb">WORKSPACE / REQUEST</div><div class="reqhead"><input id="name" aria-label="Nama request"><button id="save">Simpan</button><button id="del">Hapus</button></div><div class="urlbar"><select id="method" aria-label="Metode HTTP"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option><option>OPTIONS</option></select><input id="url" spellcheck="false" placeholder="https://api.example.com/v1/items" aria-label="URL request"><button id="send" class="primary">Kirim <span aria-hidden="true">↗</span></button></div>
-<div class="tabs" id="tabs" aria-label="Pengaturan request"><button data-pane="params" class="active">Params</button><button data-pane="headers">Headers</button><button data-pane="body">Body</button><button data-pane="auth">Auth</button><button data-pane="env">Vars</button></div>
+<!doctype html>
+<html lang="id">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+ <meta name="celi-token" content="__CELI_TOKEN__">
+ <title>CeliOmniAPI</title>
+ <link rel="stylesheet" href="/style.css">
+ <script defer src="/workbench.js"></script>
+ <script defer src="/collections.js"></script>
+ <script defer src="/app.js"></script>
+</head>
+<body>
+<header class="mast">
+ <div class="mark" aria-hidden="true">◈</div>
+ <div><strong>CeliOmniAPI</strong><small>API WORKBENCH</small></div>
+ <span class="local"><i></i> Lokal · tanpa akun</span>
+ <select id="theme" aria-label="Tema"><option value="system">Tema sistem</option><option value="light">Terang</option><option value="dark">Gelap</option></select>
+</header>
+<div class="work">
+<aside>
+ <div class="sidetop"><h2>Koleksi</h2><button id="new" title="Request baru" aria-label="Request baru">＋</button></div>
+ <input id="search" placeholder="Cari request…" aria-label="Cari request">
+ <div id="collection"></div>
+ <div class="import">
+  <button id="import">Impor file</button><button id="importFolder">Buka folder</button><button id="export">Ekspor JSON</button><button id="exportBru">Ekspor .bru</button>
+  <button id="runCollection">▶ Jalankan koleksi</button>
+  <input type="file" id="pick" accept=".json,.bru,.http" hidden>
+  <input type="file" id="pickFolder" webkitdirectory multiple hidden>
+ </div>
+</aside>
+<main>
+ <div class="environment-bar">
+  <label for="environment">Environment</label><select id="environment"></select><button id="manageEnv">Kelola</button>
+ </div>
+ <div class="reqhead"><input id="name" aria-label="Nama request"><button id="save">Simpan</button><button id="del">Hapus</button><button id="dup">Duplikat</button></div>
+ <div class="scope-field"><label for="collectionScope">Koleksi</label><select id="collectionScope"></select><button id="manageScope">Pengaturan koleksi</button></div>
+ <div class="folder-field"><label for="folder">Folder</label><input id="folder" list="folders" placeholder="Contoh: Users / Admin" spellcheck="false"><datalist id="folders"></datalist></div>
+ <div class="urlbar">
+  <select id="method" aria-label="Metode HTTP"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option><option>OPTIONS</option></select>
+  <input id="url" spellcheck="false" placeholder="https://api.example.com/v1/items" aria-label="URL request" aria-describedby="urlVariables">
+  <button id="send" class="primary">Kirim <span aria-hidden="true">↗</span></button>
+ </div>
+ <ul id="urlVariables" class="variable-list" aria-label="Status variabel URL" hidden></ul>
+ <div class="tabs" id="tabs" aria-label="Pengaturan request">
+  <button data-pane="params" class="active">Params</button><button data-pane="headers">Headers</button><button data-pane="body">Body</button><button data-pane="auth">Auth</button><button data-pane="env">Vars</button><button data-pane="assertions">Assert</button><button data-pane="raw">Raw .http</button>
+ </div>
 <section data-section="params"><label for="params">Query params <small>Satu per baris · key=value</small></label><textarea id="params" spellcheck="false" placeholder="limit=10&#10;tag={{tag}}"></textarea></section>
 <section data-section="headers" hidden><label for="headers">Headers <small>Satu per baris · Name: value</small></label><textarea id="headers" spellcheck="false" placeholder="Accept: application/json"></textarea></section>
 <section data-section="body" hidden><label for="body">Body <small>JSON atau teks</small></label><textarea id="body" spellcheck="false" placeholder='{"hello":"world"}'></textarea></section>
-<section data-section="auth" hidden><label for="auth">Autentikasi <small>Kredensial dari tab ini tidak disimpan</small></label><select id="auth"><option value="none">Tidak ada</option><option value="bearer">Bearer Token</option><option value="basic">Basic Auth</option></select><input id="user" placeholder="Username" aria-label="Username" autocomplete="off" hidden><input id="secret" type="password" placeholder="Token / Password" aria-label="Token atau password" autocomplete="off" hidden></section>
+<section data-section="auth" hidden>
+ <label for="auth">Autentikasi <small>Kredensial berlaku selama halaman ini terbuka</small></label>
+ <select id="auth"><option value="inherit">Warisi dari induk</option><option value="none">Tidak ada</option><option value="bearer">Bearer Token</option><option value="basic">Basic Auth</option><option value="unsupported" disabled>Belum didukung</option></select>
+ <p id="authSource" class="source-hint"></p>
+ <input id="user" placeholder="Username" aria-label="Username" autocomplete="off" hidden>
+ <input id="secret" type="password" placeholder="Token / Password" aria-label="Token atau password" autocomplete="off" hidden>
+</section>
 <section data-section="env" hidden><label for="env">Variabel request <small>Non-rahasia · {{nama}}</small></label><textarea id="env" spellcheck="false" placeholder="host=https://api.example.com"></textarea></section>
+<section data-section="assertions" hidden>
+ <label for="assertions">Assertion respons <small>Satu per baris</small></label>
+ <textarea id="assertions" spellcheck="false" placeholder="status == 200&#10;body.items[0].id isDefined&#10;headers.content-type contains &quot;application/json&quot;&#10;duration &lt; 500"></textarea>
+</section>
+<section data-section="raw" hidden>
+ <label for="rawRequest">Pratinjau request .http</label>
+ <textarea id="rawRequest" readonly spellcheck="false"></textarea><button id="downloadHTTP">Unduh .http</button>
+</section>
 <div class="statusbar"><label>Timeout <input id="timeout" type="number" min="1" max="60" value="15" aria-label="Timeout detik"> detik</label><span id="notice" role="status"></span></div></main>
-<section class="response"><div class="reshead"><h2>Respons</h2><span id="badge">Belum ada request</span></div><div class="tabs"><button id="bodyTab" class="active">Body</button><button id="headTab">Headers</button></div><p id="respMeta">Kirim request untuk melihat hasilnya di sini.</p><pre id="output"></pre></section></div></body></html>
+<section class="response">
+ <div class="reshead"><h2>Respons</h2><span id="badge">Belum ada request</span></div>
+ <div class="tabs"><button id="bodyTab" class="active">Body</button><button id="headTab">Headers</button><button id="timelineTab">Timeline</button><button id="assertTab">Assert</button></div>
+ <p id="respMeta">Kirim request untuk melihat hasilnya di sini.</p>
+ <pre id="output"></pre>
+ <div id="responseDetails" hidden></div>
+</section>
+</div>
+<dialog id="envDialog" aria-labelledby="envHeading">
+ <div class="sidetop"><h2 id="envHeading">Profil environment</h2><button id="closeEnv" aria-label="Tutup profil environment">Tutup</button></div>
+ <label for="envName">Nama profil</label><input id="envName" maxlength="80" placeholder="Local">
+ <label for="envVars">Variabel profil <small>Non-rahasia · name=value</small></label>
+ <textarea id="envVars" spellcheck="false" placeholder="host=http://127.0.0.1:8080"></textarea>
+ <div class="dialog-actions"><button id="newEnv">Profil baru</button><button id="deleteEnv">Hapus</button><button id="saveEnv" class="primary">Simpan</button></div>
+ <p id="envNotice" role="status"></p>
+</dialog>
+<dialog id="scopeDialog" aria-labelledby="scopeHeading">
+ <div class="sidetop"><h2 id="scopeHeading">Pengaturan koleksi dan folder</h2><button id="closeScope">Tutup</button></div>
+ <label for="selectedScope">Koleksi atau folder</label><select id="selectedScope"></select>
+ <label for="scopeRename">Nama baru</label><input id="scopeRename" maxlength="80" placeholder="Nama folder">
+ <label for="scopeVars">Variabel <small>Non-rahasia · name=value</small></label>
+ <textarea id="scopeVars" spellcheck="false" placeholder="host=http://127.0.0.1:8080"></textarea>
+ <label for="scopeAuth">Autentikasi</label>
+ <select id="scopeAuth"><option value="inherit">Warisi dari induk</option><option value="none">Tidak ada</option><option value="bearer">Bearer Token</option><option value="basic">Basic Auth</option><option value="unsupported" disabled>Belum didukung</option></select>
+ <input id="scopeUser" placeholder="Username" aria-label="Username koleksi atau folder" autocomplete="off" hidden>
+ <input id="scopeSecret" type="password" placeholder="Token / Password" aria-label="Token atau password koleksi atau folder" autocomplete="off" hidden>
+ <p id="scopeNotice" role="status"></p>
+ <div class="dialog-actions"><button id="renameScope">Simpan nama</button><button id="saveScope" class="primary">Simpan</button></div>
+</dialog>
+<dialog id="importDialog" aria-labelledby="importHeading">
+ <h2 id="importHeading">Tinjau impor</h2>
+ <p id="importSummary"></p>
+ <pre id="importIssues" hidden></pre>
+ <p>Gunakan file tanpa kredensial. Impor tidak mengirim request.</p>
+ <div class="dialog-actions"><button id="cancelImport">Batal</button><button id="applyImport" class="primary">Impor</button></div>
+</dialog>
+<dialog id="runnerDialog" aria-labelledby="runnerHeading">
+ <div class="sidetop"><h2 id="runnerHeading">Collection Runner</h2><button id="closeRunner">Tutup</button></div>
+ <p id="runnerStatus"></p>
+ <div id="runnerResults"></div>
+ <div class="dialog-actions"><button id="cancelRunner">Batalkan</button></div>
+</dialog>
+</body>
+</html>
