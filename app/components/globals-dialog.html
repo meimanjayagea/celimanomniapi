@@ -1,0 +1,12 @@
+[[define "globals-dialog"]]
+<dialog id="globalsDialog" class="globals-dialog" aria-labelledby="globalsHeading">
+ <div class="sidetop"><h2 id="globalsHeading">Global Variables</h2><button id="closeGlobals">Tutup</button></div>
+ <p class="globals-hint">Berlaku untuk semua koleksi. Gunakan nama seperti <code>{{baseUrl}}</code> di request.</p>
+ <div class="field-scroll"><table class="field-table" aria-label="Global Variables">
+  <thead><tr><th scope="col" class="toggle-cell">Aktif</th><th scope="col">Variable</th><th scope="col">Value</th><th scope="col">Description</th><th scope="col" class="remove-cell"><span class="sr-only">Hapus</span></th></tr></thead>
+  <tbody id="globalsRows"></tbody>
+ </table></div>
+ <p id="globalsNotice" role="status"></p>
+ <div class="dialog-actions"><button id="addGlobal">Tambah variabel</button><button id="saveGlobals" class="primary">Simpan globals</button></div>
+</dialog>
+[[end]]

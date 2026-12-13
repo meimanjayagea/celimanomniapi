@@ -76,12 +76,13 @@ function formatHTTP(draft) {
  if (!match || /\s/.test(match[0])) throw Error('URL .http mengandung karakter spasi.');
  const [, address, fragment = ''] = match;
  const joiner = !address.includes('?') ? '?' : address.endsWith('?') || address.endsWith('&') ? '' : '&';
- const url = address + (query ? joiner + query : '') + fragment;
+ const url = withPathVariables(address + (query ? joiner + query : '') + fragment,d.pathValues??{},value=>value)
+  .replace(/%7B%7B([\w.-]+)%7D%7D/g,'{{$1}}');
  const vars = pairs(d.env, '=').map(([k, v]) => {
   if (!/^[\w.-]+$/.test(k)) throw Error('Nama variabel .http tidak valid: ' + k);
   return '@' + k + ' = ' + v;
  });
- const headers = pairs(d.headers, ':').map(([k, v]) => k + ': ' + v);
+ const headers = headerPairs(d).map(([k, v]) => k + ': ' + v);
  if (headers.some(line => !httpHeaderPattern.test(line))) throw Error('Nama header .http tidak valid.');
  const lines = ['# @name ' + d.name.replace(/[\r\n]/g, ' '), ...vars, d.method + ' ' + url, ...headers];
  if (d.body) lines.push('', d.body);

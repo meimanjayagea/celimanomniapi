@@ -1,0 +1,10 @@
+[[define "environment-dialog"]]
+<dialog id="envDialog" aria-labelledby="envHeading">
+ <div class="sidetop"><h2 id="envHeading">Profil environment</h2><button id="closeEnv" aria-label="Tutup profil environment">Tutup</button></div>
+ <label for="envName">Nama profil</label><input id="envName" maxlength="80" placeholder="Local">
+ <label for="envVars">Variabel profil <small>Non-rahasia · name=value</small></label>
+ <textarea id="envVars" spellcheck="false" placeholder="host=http://127.0.0.1:8080"></textarea>
+ <div class="dialog-actions"><button id="newEnv">Profil baru</button><button id="deleteEnv">Hapus</button><button id="saveEnv" class="primary">Simpan</button></div>
+ <p id="envNotice" role="status"></p>
+</dialog>
+[[end]]

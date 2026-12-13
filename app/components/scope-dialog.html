@@ -1,0 +1,15 @@
+[[define "scope-dialog"]]
+<dialog id="scopeDialog" aria-labelledby="scopeHeading">
+ <div class="sidetop"><h2 id="scopeHeading">Pengaturan koleksi dan folder</h2><button id="closeScope">Tutup</button></div>
+ <label for="selectedScope">Koleksi atau folder</label><select id="selectedScope"></select>
+ <label for="scopeRename">Nama baru</label><input id="scopeRename" maxlength="80" placeholder="Nama folder">
+ <label for="scopeVars">Variabel <small>Non-rahasia · name=value</small></label>
+ <textarea id="scopeVars" spellcheck="false" placeholder="host=http://127.0.0.1:8080"></textarea>
+ <label for="scopeAuth">Autentikasi</label>
+ <select id="scopeAuth"><option value="inherit">Warisi dari induk</option><option value="none">Tidak ada</option><option value="bearer">Bearer Token</option><option value="basic">Basic Auth</option><option value="unsupported" disabled>Belum didukung</option></select>
+ <input id="scopeUser" placeholder="Username" aria-label="Username koleksi atau folder" autocomplete="off" hidden>
+ <input id="scopeSecret" type="password" placeholder="Token / Password" aria-label="Token atau password koleksi atau folder" autocomplete="off" hidden>
+ <p id="scopeNotice" role="status"></p>
+ <div class="dialog-actions"><button id="renameScope">Simpan nama</button><button id="saveScope" class="primary">Simpan</button></div>
+</dialog>
+[[end]]

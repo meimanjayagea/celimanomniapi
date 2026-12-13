@@ -68,7 +68,8 @@ async function run() {
    return {ok:true,json:async()=>({status:'200 OK',duration:1,headers:{},body:'{}',bytes:2})};
   }
  });
- const source = ['workbench.js','collections.js','app.js'].map(name=>fs.readFileSync(path.join(projectDir,'ui',name),'utf8')).join('\n');
+ const appDir = path.join(projectDir,'app');
+ const layout = fs.readFileSync(path.join(appDir,'layout.html'),'utf8');
  const evaluate = js => vm.runInContext(js,sandbox);
  const state = () => JSON.parse(saved.get(workspaceKey));
  const file = (name,raw,relativePath='')=>({name,size:raw.length,webkitRelativePath:relativePath,text:async()=>raw});
@@ -79,7 +80,9 @@ async function run() {
   el('applyImport').click();
   assert.equal(el('importDialog').open,false);
  };
- evaluate(source);
+ for (const [,asset] of layout.matchAll(/<script defer src="\/assets\/([^"]+)"><\/script>/g)) {
+  vm.runInContext(fs.readFileSync(path.join(appDir,asset),'utf8'),sandbox,{filename:asset});
+ }
  assert.equal(el('name').value,'Request lama');
  assert.equal(el('folder').value,'Legacy / Users');
  assert.equal(el('environment').value,'legacy-env');

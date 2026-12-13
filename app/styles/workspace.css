@@ -1,0 +1,71 @@
+.mast {
+ display: flex;
+ align-items: center;
+ gap: 10px;
+ height: 54px;
+ padding-inline: 16px;
+ background: var(--rail);
+ border-bottom: 1px solid var(--line);
+}
+.mast strong { font-size: 14px; letter-spacing: -.01em; }
+.mark { display: grid; place-items: center; width: 29px; height: 29px; background: var(--accent); color: var(--on-accent); border-radius: 8px; }
+.mark span { width: 11px; height: 15px; border: 2px solid currentColor; border-radius: 3px; transform: skew(-22deg); }
+.local { display: flex; align-items: center; gap: 7px; margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.local i { width: 7px; height: 7px; border-radius: 50%; background: var(--get); }
+#theme { margin-left: 6px; font-size: 12px; }
+
+.work {
+ display: grid;
+ grid-template-columns: clamp(216px, 20vw, 285px) minmax(0, 1fr);
+ height: calc(100dvh - 54px);
+ min-height: 560px;
+}
+#sidebar { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--rail); border-right: 1px solid var(--line); }
+.sidebar-tools { padding: 15px 14px 10px; }
+.sidetop { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sidebar-tools .sidetop { margin-bottom: 9px; }
+#search { width: 100%; }
+#collection { flex: 1; padding: 0 10px 12px; overflow: auto; overscroll-behavior: contain; }
+.collection-folder summary { padding: 7px 6px; border-radius: 5px; font-weight: 600; cursor: pointer; overflow-wrap: anywhere; }
+.collection-folder summary::marker { color: var(--muted); }
+.collection-folder summary:hover, .entry:hover { background: var(--hover); }
+.folder-items { display: grid; gap: 1px; min-width: 0; margin-left: 9px; padding-left: 7px; border-left: 1px solid var(--line); }
+.entry { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 5px; width: 100%; min-height: 29px; padding: 4px 6px; border-color: transparent; background: transparent; text-align: left; }
+.entry.current { background: var(--selected); border-color: var(--line-strong); }
+.entry span:last-child, .tab-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.verb, .tab-verb { color: var(--muted); font: 700 10px/1.4 var(--mono); }
+[data-verb="GET"], [data-verb="HEAD"], [data-verb="OPTIONS"] { color: var(--get); }
+[data-verb="POST"] { color: var(--post); }
+[data-verb="PUT"], [data-verb="PATCH"] { color: var(--put); }
+[data-verb="DELETE"] { color: var(--delete); }
+.import { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 12px 14px; border-top: 1px solid var(--line); }
+.import button { font-size: 12px; padding-inline: 6px; }
+.run-collection { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
+.run-collection span { color: var(--accent); font-size: 18px; line-height: 1; }
+
+.main-area, .tab-content { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.tab-content { flex: 1; overflow: auto; }
+.req-tab-bar { display: flex; flex: 0 0 auto; align-items: stretch; min-height: 42px; overflow-x: auto; background: var(--rail); border-bottom: 1px solid var(--line); }
+.req-tab { display: flex; flex: 0 0 auto; align-items: center; max-width: 220px; border-right: 1px solid var(--line); border-top: 2px solid transparent; }
+.req-tab.active { background: var(--canvas); border-top-color: var(--accent); }
+.req-tab button, .req-tab-add { border: 0; border-radius: 0; color: var(--muted); background: transparent; }
+.req-tab .tab-select { display: flex; align-items: center; gap: 8px; padding-inline: 11px 6px; min-height: 39px; }
+.req-tab.active .tab-select { color: var(--text); }
+.tab-verb { flex-shrink: 0; }
+.req-tab .tab-close { padding: 0; min-width: 29px; min-height: 31px; font-size: 17px; }
+.req-tab-add { min-width: 40px; font-size: 17px; }
+
+@media (max-width: 720px) {
+ .work { grid-template-columns: 1fr; height: auto; min-height: 0; }
+ #sidebar { border-right: 0; border-bottom: 1px solid var(--line); }
+ #collection { max-height: 148px; }
+ .import { display: flex; flex-wrap: wrap; }
+ .run-collection { gap: 8px; }
+ .tab-content { overflow: visible; }
+}
+
+@media (max-width: 420px) {
+ .mast { padding-inline: 11px; }
+ .local { display: none; }
+ #theme { margin-left: auto; }
+}

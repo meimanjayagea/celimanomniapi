@@ -1,0 +1,37 @@
+[[define "layout"]]
+<!doctype html>
+<html lang="id">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <meta name="celi-token" content="[[.Token]]">
+ <title>CeliOmniAPI</title>
+ <link rel="stylesheet" href="/assets/styles/base.css">
+ <link rel="stylesheet" href="/assets/styles/workspace.css">
+ <link rel="stylesheet" href="/assets/styles/panels.css">
+ <script defer src="/assets/lib/workbench.js"></script>
+ <script defer src="/assets/lib/collections.js"></script>
+ <script defer src="/assets/lib/request-fields.js"></script>
+ <script defer src="/assets/lib/workspace.js"></script>
+ <script defer src="/assets/lib/script-session.js"></script>
+ <script defer src="/assets/lib/download.js"></script>
+ <script defer src="/assets/components/workspace-shell.js"></script>
+ <script defer src="/assets/components/request-tabs.js"></script>
+ <script defer src="/assets/components/collection-tree.js"></script>
+ <script defer src="/assets/components/field-tables.js"></script>
+ <script defer src="/assets/components/globals-dialog.js"></script>
+ <script defer src="/assets/components/environment-dialog.js"></script>
+ <script defer src="/assets/components/scope-dialog.js"></script>
+ <script defer src="/assets/components/auth-panel.js"></script>
+ <script defer src="/assets/components/request-editor.js"></script>
+ <script defer src="/assets/components/response-panel.js"></script>
+ <script defer src="/assets/components/import-dialog.js"></script>
+ <script defer src="/assets/components/collection-runner.js"></script>
+ <script defer src="/assets/page.js"></script>
+</head>
+<body>
+ [[template "workspace-header" .]]
+ [[template "page" .]]
+</body>
+</html>
+[[end]]

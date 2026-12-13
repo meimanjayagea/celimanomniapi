@@ -15,10 +15,12 @@ const username = 'dummy-browser-user';
 const password = 'dummy-browser-password';
 const basicHeader = 'Basic '+Buffer.from(username+':'+password).toString('base64');
 const calls = [];
+const receivedHeaders = [];
 
 function createFixture() {
  return http.createServer((request,response) => {
   calls.push({path:request.url,authorization:request.headers.authorization ?? null});
+  receivedHeaders.push(request.headersDistinct);
   response.writeHead(200,{'Content-Type':'application/json'});
   response.end(JSON.stringify({path:request.url}));
  });
@@ -41,12 +43,12 @@ function postmanFixture(endpoint) {
  const request=(name,url)=>({name,request:{method:'GET',url}});
  return {
   info:{name:'Postman dummy',schema:'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'},
-  variable:[{key:'host',value:endpoint},{key:'loginValue',value:'discard-postman-secret'}],
+  variable:[{key:'host',value:endpoint},{key:'layer',value:'collection'},{key:'loginValue',value:'discard-postman-secret'}],
   auth:{type:'bearer',bearer:[{key:'token',value:'{{loginValue}}'}]},
   item:[
    {name:'Shared Bearer',item:[request('PM Bearer','{{host}}/postman/bearer'),request('PM Bearer sibling','{{host}}/postman/bearer-sibling')]},
    {name:'Basic Parent',auth:{type:'basic',basic:[{key:'password',value:'discard-basic-password'}]},item:[
-    {name:'Nested',item:[request('PM Basic','{{host}}/postman/basic')]}
+    {name:'Nested',variable:[{key:'layer',value:'folder'}],item:[request('PM Basic','{{host}}/postman/basic?layer={{layer}}')]}
    ]},
    {name:'Public',auth:{type:'noauth'},item:[request('PM Public','{{host}}/postman/public')]}
   ]
@@ -117,7 +119,7 @@ async function verifyCollection(page,test) {
  await page.getByRole('button',{name:/^Kirim/}).click();
  await waitForText(page,'notice','Isi Bearer token');
  assert.equal(calls.length,count,'Request tanpa kredensial tidak boleh sampai ke fixture');
- await page.getByLabel('Token atau password',{exact:true}).fill(bearer);
+ await page.getByLabel('Bearer token',{exact:true}).fill(bearer);
  await sendAndVerify(page,test.bearerPath,'Bearer '+bearer);
  await openRequest(page,test.sibling);
  await sendAndVerify(page,test.prefix+'/bearer-sibling','Bearer '+bearer);
@@ -128,12 +130,16 @@ async function verifyCollection(page,test) {
  await waitForText(page,'notice','Isi username Basic Auth');
  assert.equal(calls.length,count+2);
  await page.getByLabel('Username',{exact:true}).fill(username);
- await page.getByLabel('Token atau password',{exact:true}).fill(password);
- await sendAndVerify(page,test.prefix+'/basic',basicHeader);
+ await page.getByLabel('Password',{exact:true}).fill(password);
+ await sendAndVerify(page,test.basicPath??test.prefix+'/basic',basicHeader);
 
  await openRequest(page,test.public);
  await waitForText(page,'authSource','No Auth · folder Public');
  await sendAndVerify(page,test.prefix+'/public',null);
+ if(test.screenshotDir){
+  await page.getByRole('button',{name:'Params',exact:true}).click();
+  await page.screenshot({path:path.join(test.screenshotDir,'workspace-desktop.png')});
+ }
 
  const download=page.waitForEvent('download');
  await page.getByRole('button',{name:'Ekspor JSON'}).click();
@@ -148,6 +154,220 @@ async function verifyCollection(page,test) {
  await page.getByRole('button',{name:/^Kirim/}).click();
  await waitForText(page,'notice','Isi Bearer token');
  assert.equal(calls.length,count+4);
+}
+
+async function verifyLayout(browser,url) {
+ const context=await browser.newContext({viewport:{width:390,height:844},colorScheme:'dark'});
+ try {
+  const page=await context.newPage();
+  await page.goto(url);
+  await page.getByRole('button',{name:'Tests',exact:true}).click();
+  await page.getByRole('button',{name:'Buka Assert',exact:true}).click();
+  assert.equal(await page.getByLabel('Assertion respons').isVisible(),true);
+  await page.getByRole('button',{name:'Params',exact:true}).click();
+  assert.equal(await page.getByRole('table',{name:'Query Params'}).isVisible(),true);
+  const separator=page.getByRole('separator',{name:'Ubah tinggi panel respons'});
+  const response=page.getByRole('region',{name:'Respons request'});
+  const height=(await response.boundingBox()).height;
+  await separator.press('ArrowUp');
+  assert.ok((await response.boundingBox()).height>height);
+  await page.getByLabel('Tema',{exact:true}).selectOption('light');
+  await page.reload();
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth===window.innerWidth));
+  assert.ok(await page.locator('#tabs').evaluate(tabs=>tabs.scrollWidth>tabs.clientWidth));
+  if(process.env.CELI_SCREENSHOT_DIR)await page.screenshot({fullPage:true,path:path.join(process.env.CELI_SCREENSHOT_DIR,'workspace-mobile.png')});
+ }finally{
+  await context.close();
+ }
+}
+
+async function verifyRequestEditing(browser,url,endpoint) {
+ const context=await browser.newContext({viewport:{width:1440,height:900}});
+ try{
+  const page=await context.newPage();
+  page.setDefaultTimeout(12000);
+  const browserErrors=[];
+  page.on('pageerror',error=>browserErrors.push(error.message));
+  page.on('console',message=>{if(message.type()==='error')browserErrors.push(message.text());});
+  await page.goto(url);
+  await page.getByRole('button',{name:'Globals',exact:true}).click();
+  const globals=page.getByRole('table',{name:'Global Variables'});
+  await globals.getByLabel('Key 1',{exact:true}).fill('baseUrl');
+  await globals.getByLabel('Value 1',{exact:true}).fill(endpoint);
+  await page.getByRole('button',{name:'Tambah variabel',exact:true}).click();
+  await globals.getByLabel('Key 2',{exact:true}).fill('limit');
+  await globals.getByLabel('Value 2',{exact:true}).fill('global');
+  await page.getByRole('button',{name:'Simpan globals'}).click();
+
+  const urlInput=page.getByLabel('URL request',{exact:true});
+  await urlInput.fill('{{baseUrl}}/items/:id?q=first&q=second#client');
+  const query=page.getByRole('table',{name:'Query Params'});
+  assert.equal(await query.getByLabel('Key 2',{exact:true}).inputValue(),'q');
+  await query.getByLabel('Value 2',{exact:true}).fill('{{limit}}');
+  assert.equal(await urlInput.inputValue(),'{{baseUrl}}/items/:id?q=first&q={{limit}}#client');
+  await page.getByLabel('Path id',{exact:true}).fill('A/B');
+  await waitForText(page,'pathPreview','/items/A%2FB');
+  await page.getByRole('button',{name:'Tambah param',exact:true}).click();
+  await query.getByLabel('Key 3',{exact:true}).fill('omit');
+  await query.getByLabel('Value 3',{exact:true}).fill('yes');
+  await query.getByLabel('Aktifkan baris 3',{exact:true}).uncheck();
+  assert.doesNotMatch(await urlInput.inputValue(),/omit/);
+
+  await page.getByRole('region',{name:'Editor request'}).getByRole('button',{name:'Headers',exact:true}).click();
+  const headers=page.getByRole('table',{name:'Request Headers'});
+  await headers.getByLabel('Key 1',{exact:true}).fill('X-Repeat');
+  await headers.getByLabel('Value 1',{exact:true}).fill('one');
+  await page.getByRole('button',{name:'Tambah header',exact:true}).click();
+  await headers.getByLabel('Key 2',{exact:true}).fill('X-Repeat');
+  await headers.getByLabel('Value 2',{exact:true}).fill('two');
+  await page.getByRole('button',{name:'Tambah header',exact:true}).click();
+  await headers.getByLabel('Key 3',{exact:true}).fill('X-Omit');
+  await headers.getByLabel('Aktifkan baris 3',{exact:true}).uncheck();
+
+  await page.getByRole('button',{name:'Vars',exact:true}).click();
+  await page.getByLabel('Variabel request').fill('limit=request');
+  await page.getByRole('button',{name:'Pre-request',exact:true}).click();
+  await page.getByLabel('Skrip sebelum request').fill([
+   "if (pm.globals.get('limit') !== 'global' || pm.variables.get('limit') !== 'request') throw Error('Prioritas variabel keliru');",
+   "let blocked = false;",
+   "try { await fetch("+JSON.stringify(endpoint+'/worker-direct')+"); } catch { blocked = true; }",
+   "if (!blocked) throw Error('Worker dapat mengirim request langsung');",
+   "pm.variables.set('limit', 'a&b');",
+   "pm.request.headers.upsert({key:'X-Stage',value:'pre'});",
+   "console.log('pre selesai');"
+  ].join('\n'));
+  await page.getByRole('button',{name:'Tests',exact:true}).click();
+  await page.getByLabel('Skrip setelah respons').fill([
+   "pm.test('Respons berhasil', () => pm.response.to.have.status(200));",
+   "pm.test('Body punya path', () => pm.expect(pm.response.json()).to.have.property('path'));",
+   "pm.globals.unset('limit');",
+   "pm.globals.set('previousPath', pm.response.json().path);",
+   "console.log('post selesai');"
+  ].join('\n'));
+  await page.getByRole('button',{name:'Simpan',exact:true}).click();
+  await waitForText(page,'notice','Disimpan lokal');
+  try{await sendAndVerify(page,'/items/A%2FB?q=first&q=a%26b',null);}
+  catch(error){
+   console.error('Editor:',await page.locator('#notice').textContent(),browserErrors);
+   throw error;
+  }
+  assert.deepEqual(receivedHeaders.at(-1)['x-repeat'],['one','two']);
+  assert.deepEqual(receivedHeaders.at(-1)['x-stage'],['pre']);
+  assert.equal(receivedHeaders.at(-1)['x-omit'],undefined);
+  await page.getByRole('button',{name:'Skrip',exact:true}).click();
+  await waitForText(page,'responseDetails','Respons berhasil');
+  await waitForText(page,'responseDetails','Body punya path');
+  await waitForText(page,'responseDetails','post selesai');
+  assert.equal(await page.locator('#responseDetails .failure').count(),0);
+  if(process.env.CELI_SCREENSHOT_DIR){
+   await page.getByRole('button',{name:'Params',exact:true}).click();
+   await page.screenshot({path:path.join(process.env.CELI_SCREENSHOT_DIR,'request-editor.png')});
+  }
+
+  await page.reload();
+  assert.match(await urlInput.inputValue(),/q=\{\{limit\}\}/);
+  assert.equal(await query.getByLabel('Aktifkan baris 3',{exact:true}).isChecked(),false);
+  const count=calls.length;
+  await page.getByRole('button',{name:'Pre-request',exact:true}).click();
+  await page.getByLabel('Skrip sebelum request').fill('while (true) {}');
+  await page.getByRole('button',{name:/^Kirim/}).click();
+  await waitForText(page,'notice','Waktu eksekusi skrip melebihi 2 detik');
+  assert.equal(calls.length,count);
+  await page.getByRole('button',{name:'Globals',exact:true}).click();
+  assert.equal(await globals.getByLabel('Key 2',{exact:true}).inputValue(),'previousPath');
+  assert.equal(await globals.getByLabel('Value 2',{exact:true}).inputValue(),'/items/A%2FB?q=first&q=a%26b');
+ }finally{
+  await context.close();
+ }
+}
+
+async function verifyBulkEditing(browser,url,endpoint) {
+ const context=await browser.newContext({viewport:{width:1440,height:900}});
+ const trace=process.env.CELI_TRACE_DIR;
+ if(trace)await context.tracing.start({screenshots:true,snapshots:true});
+ try{
+  const page=await context.newPage();
+  await page.goto(url);
+  const editor=page.getByRole('region',{name:'Editor request'});
+  const urlInput=editor.getByLabel('URL request',{exact:true});
+  const bulk=editor.getByRole('button',{name:'Bulk Edit',exact:true});
+  const backToTable=editor.getByRole('button',{name:'Kembali ke tabel',exact:true});
+  const base=endpoint+'/bulk';
+  await urlInput.fill(base+'?keep=original&flag#client');
+  const params=editor.getByRole('table',{name:'Query Params'});
+  await params.getByLabel('Description 1',{exact:true}).fill('Catatan query');
+  await bulk.click();
+  const queryText=editor.getByLabel('Bulk Edit Params');
+  assert.equal(await queryText.inputValue(),'keep: original\nflag: ');
+  const queryPaste=['keep: updated','q: two words','q=two&more','flag:','blank:','//skip: scratch'].join('\n');
+  await queryText.fill(queryPaste);
+  const expectedQuery='keep=updated&q=two%20words&q=two%26more&flag&blank=';
+  assert.equal(await urlInput.inputValue(),base+'?'+expectedQuery+'#client');
+
+  const count=calls.length;
+  await queryText.fill(queryPaste+'\ninvalid query line');
+  await editor.getByRole('status').filter({hasText:/Baris 7.*key=value/}).waitFor();
+  assert.equal(await urlInput.inputValue(),base+'?'+expectedQuery+'#client');
+  await backToTable.click();
+  assert.equal(await queryText.isVisible(),true);
+  await editor.getByRole('button',{name:/^Kirim/}).click();
+  await waitForText(page,'notice','Bulk Edit Params');
+  assert.equal(calls.length,count);
+  await queryText.fill(queryPaste);
+  assert.equal(await page.locator('#notice').textContent(),'');
+
+  // A URL edit while Bulk Edit is open also updates the active text.
+  const reordered='q=two%20words&keep=updated&q=two%26more&flag&blank=&view=grid';
+  await urlInput.fill(base+'?'+reordered+'#client');
+  assert.match(await queryText.inputValue(),/view: grid/);
+  await backToTable.click();
+  assert.equal(await params.getByLabel('Value 3',{exact:true}).inputValue(),'two&more');
+  assert.equal(await params.getByLabel('Description 2',{exact:true}).inputValue(),'Catatan query');
+  assert.equal(await params.getByLabel('Aktifkan baris 6',{exact:true}).isChecked(),false);
+  await params.getByLabel('Value 1',{exact:true}).fill('edited in table');
+  await bulk.click();
+  assert.match(await queryText.inputValue(),/^q: edited in table/m);
+  if(process.env.CELI_SCREENSHOT_DIR){
+   await page.screenshot({path:path.join(process.env.CELI_SCREENSHOT_DIR,'bulk-edit-params.png')});
+  }
+  await backToTable.click();
+
+  await editor.getByRole('button',{name:'Headers',exact:true}).click();
+  const headers=editor.getByRole('table',{name:'Request Headers'});
+  await headers.getByLabel('Key 1',{exact:true}).fill('X-Client');
+  await headers.getByLabel('Value 1',{exact:true}).fill('before');
+  await headers.getByLabel('Description 1',{exact:true}).fill('Catatan header');
+  await bulk.click();
+  const headerText=editor.getByLabel('Bulk Edit Headers');
+  assert.equal(await headerText.inputValue(),'X-Client: before');
+  const headerPaste=['X-Client: after','X-Repeat: one:two','X-Repeat: three','//X-Ignore: dummy'].join('\n');
+  await headerText.fill(headerPaste+'\nInvalid Name: value');
+  await editor.getByRole('status').filter({hasText:'Nama header tidak valid di baris 5.'}).waitFor();
+  await headerText.fill(headerPaste);
+  await backToTable.click();
+  assert.equal(await headers.getByLabel('Description 1',{exact:true}).inputValue(),'Catatan header');
+  assert.equal(await headers.getByLabel('Value 2',{exact:true}).inputValue(),'one:two');
+  assert.equal(await headers.getByLabel('Aktifkan baris 4',{exact:true}).isChecked(),false);
+  const finalURL='/bulk?'+reordered.replace('two%20words','edited%20in%20table');
+  assert.equal(await urlInput.inputValue(),endpoint+finalURL+'#client');
+  await editor.getByRole('button',{name:'Simpan',exact:true}).click();
+  await waitForText(page,'notice','Disimpan lokal');
+  await sendAndVerify(page,finalURL,null);
+  assert.deepEqual(receivedHeaders.at(-1)['x-client'],['after']);
+  assert.deepEqual(receivedHeaders.at(-1)['x-repeat'],['one:two','three']);
+  assert.equal(receivedHeaders.at(-1)['x-ignore'],undefined);
+
+  await page.reload();
+  assert.equal(await urlInput.inputValue(),endpoint+finalURL+'#client');
+  assert.equal(await params.getByLabel('Description 2',{exact:true}).inputValue(),'Catatan query');
+  await editor.getByRole('button',{name:'Headers',exact:true}).click();
+  await bulk.click();
+  assert.equal(await headerText.inputValue(),headerPaste);
+ }finally{
+  if(trace)await context.tracing.stop({path:path.join(trace,'bulk-edit.zip')});
+  await context.close();
+ }
 }
 
 async function main() {
@@ -166,7 +386,7 @@ async function main() {
   browser=await chromium.launch(launchOptions);
   console.log('Chromium '+browser.version());
   for(const kind of ['postman','bruno']){
-   const context=await browser.newContext({viewport:{width:1440,height:900},acceptDownloads:true});
+   const context=await browser.newContext({viewport:{width:1440,height:900},acceptDownloads:true,colorScheme:'dark'});
    const trace=process.env.CELI_TRACE_DIR;
    if(trace)await context.tracing.start({screenshots:true,snapshots:true});
    try {
@@ -188,7 +408,8 @@ async function main() {
      await verifyCollection(page,{
       collection:'Postman dummy',bearer:'PM Bearer',sibling:'PM Bearer sibling',
       basic:'PM Basic',basicFolder:'Basic Parent',public:'PM Public',
-      prefix:'/postman',bearerPath:'/postman/bearer',
+      prefix:'/postman',bearerPath:'/postman/bearer',basicPath:'/postman/basic?layer=folder',
+      screenshotDir:process.env.CELI_SCREENSHOT_DIR,
       openImport:()=>page.locator('#pick').setInputFiles({
        name:'postman-dummy.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(postmanFixture(endpoint)))
       })
@@ -209,6 +430,12 @@ async function main() {
     await context.close();
    }
   }
+  await verifyLayout(browser,url);
+  console.log('LULUS UI: tab, resize respons via keyboard, tema, dan lebar mobile.');
+  await verifyRequestEditing(browser,url,endpoint);
+  console.log('LULUS editor: query dua arah, path, header berulang, globals dan skrip sebelum/sesudah respons.');
+  await verifyBulkEditing(browser,url,endpoint);
+  console.log('LULUS Bulk Edit: paste Params dan Headers, sinkronisasi dua arah, validasi baris, pengiriman, dan reload.');
  }finally{
   if(browser)await browser.close();
   if(app.exitCode===null&&app.signalCode===null){

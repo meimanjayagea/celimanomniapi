@@ -1,0 +1,17 @@
+[[define "page"]]
+<div class="work">
+ [[template "collection-tree" .]]
+ <main class="main-area" aria-label="Workspace request">
+  [[template "request-tabs" .]]
+  <div id="tabContent" class="tab-content">
+   [[template "request-editor" .]]
+   [[template "response-panel" .]]
+  </div>
+ </main>
+</div>
+[[template "environment-dialog" .]]
+[[template "globals-dialog" .]]
+[[template "scope-dialog" .]]
+[[template "import-dialog" .]]
+[[template "collection-runner" .]]
+[[end]]

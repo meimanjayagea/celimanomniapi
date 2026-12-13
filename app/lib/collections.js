@@ -139,12 +139,13 @@ function authVariableNames(items) {
  return new Set(items.flatMap(item => [item.auth.userRef,item.auth.secretRef].filter(Boolean)));
 }
 
-function collectVariables(scopes, scopeId, environment, requestVars) {
+function collectVariables(scopes, scopeId, environment, requestVars, globals=[]) {
  const [root,...folders] = scopeTrail(scopes,scopeId);
  const values = new Map();
  const add = (entries,source) => {
   for (const [name,value] of entries) values.set(name,{value,source});
  };
+ add(globals,'global');
  add(readProfileVars(root.vars),'koleksi '+root.name);
  if (environment) add(readProfileVars(environment.vars),'environment '+environment.name);
  for (const folder of folders) add(readProfileVars(folder.vars),'folder '+folder.name);

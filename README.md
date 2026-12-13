@@ -40,9 +40,55 @@ Cross-build dari Linux/macOS untuk Windows x64:
 ```sh
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -buildvcs=false -trimpath -o CeliOmniAPI.exe .
 ```
-Uji browser opsional dari Linux: build binary lokal, lalu jalankan `python3 tests/browser.py` dengan Playwright Python dan Chromium. Gunakan fixture lokal, bukan API produksi.
+Di Windows, jalankan versi hasil build lokal dengan PowerShell.
 
-Uji impor, prioritas variabel, dan auth warisan dengan fixture dummy melalui `node tests/collections.test.cjs`. Tes backend `go test ./...` menguji header pada endpoint loopback.
+```powershell
+go build -o .\dist\CeliOmniAPI.exe .
+.\dist\CeliOmniAPI.exe
+```
+
+## Struktur frontend
+
+```text
+app/
+├── layout.html    # Dokumen HTML, stylesheet, dan urutan pemuatan skrip
+├── page.html      # Komposisi halaman workspace
+├── page.js        # Inisialisasi workspace
+├── components/    # Koleksi, editor, tab, auth, respons, dan dialog
+├── lib/           # Parser impor, penyimpanan lokal, dan logika bersama
+└── styles/        # Tema, tata letak, dan gaya panel
+```
+
+Go menyematkan folder `app/` ke executable dan merender template HTML. Frontend memakai JavaScript browser dan CSS. Node hanya diperlukan saat menjalankan tes JavaScript.
+
+## Pengujian
+
+- `go test ./...` menguji server lokal.
+- `node tests/collections.test.cjs` menguji impor, prioritas variabel, dan auth warisan dengan fixture dummy.
+- `node tests/imports.playwright.cjs` menjalankan impor Postman dan Bruno di Chromium hingga request diterima server dummy di loopback. Siapkan Playwright untuk Node dan build executable ke `dist/`. Gunakan `CHROMIUM` untuk memilih browser terpasang dan `CELI_APP` untuk memilih lokasi binary.
+
+## Params, Headers, dan Globals
+
+- Query Params tersinkron dua arah dengan URL. Checkbox menentukan baris yang dikirim. URL dengan path seperti `/users/:id` menampilkan tabel Path Variables dan pratinjau URL.
+- Request Headers memakai baris Key, Value, dan Description. Header yang aktif dikirim dengan request dan bisa memiliki nama berulang.
+- **Bulk Edit** di Params dan Headers menerima satu pasangan per baris, seperti `page: 2` atau `Accept: application/json`. Params juga menerima `page=2`. Awali baris dengan `//` untuk menonaktifkannya. Saat semua baris valid, tabel dan URL langsung mengikuti perubahan query.
+- Buka **Globals** untuk mengisi variabel non-rahasia yang tersedia di seluruh workspace. Urutan dari prioritas terendah ialah global, koleksi, environment, folder, request, lalu variabel sementara dari skrip.
+
+## Skrip request dan respons
+
+Tab **Pre-request** menjalankan JavaScript sebelum request dibentuk. Tab **Tests** berjalan setelah respons diterima. Hasil `pm.test` dan `console.log` tersedia di tab **Skrip** pada panel respons.
+
+```javascript
+// Pre-request
+pm.variables.set('page', 2);
+pm.request.headers.upsert({key: 'X-Client', value: 'CeliOmniAPI'});
+
+// Tests
+pm.test('Status 200', () => pm.response.to.have.status(200));
+pm.globals.set('lastStatus', pm.response.code);
+```
+
+Runtime menyediakan bagian dari API `pm`, termasuk variabel, header request, akses status dan body respons, serta assertion dasar. Setiap skrip berjalan dalam worker terisolasi dengan batas 2 detik dan akses jaringan diblokir.
 
 ## Berikutnya
 1. Editor koleksi dua arah untuk file `.bru`/`.http`, deteksi konflik, integrasi Git, dan penyimpanan kredensial OS.

@@ -1,0 +1,38 @@
+[[define "field-tables"]]
+  <section data-section="params">
+   <div class="field-heading"><h3>Query Params</h3><div class="field-actions">
+    <button id="addQuery">Tambah param</button><button id="queryBulkToggle" aria-expanded="false" aria-controls="queryBulkPanel">Bulk Edit</button>
+   </div></div>
+   <div class="field-scroll" id="queryTablePanel"><table class="field-table" aria-label="Query Params">
+    <thead><tr><th scope="col" class="toggle-cell">Aktif</th><th scope="col">Key</th><th scope="col">Value</th><th scope="col">Description</th><th scope="col" class="remove-cell"><span class="sr-only">Hapus</span></th></tr></thead>
+    <tbody id="queryRows"></tbody>
+   </table></div>
+   <div id="queryBulkPanel" class="field-bulk" hidden>
+    <label for="queryBulkText">Bulk Edit Params <small id="queryBulkHint">Satu baris per param. Gunakan <code>key: value</code> atau <code>key=value</code>. Awali dengan <code>//</code> untuk menonaktifkan.</small></label>
+    <textarea id="queryBulkText" spellcheck="false" aria-describedby="queryBulkHint queryBulkError" placeholder="page: 2&#10;tag: books&#10;tag: fiction"></textarea>
+    <p id="queryBulkError" class="bulk-error" role="status"></p>
+   </div>
+   <div id="pathVariables" class="path-fields" hidden>
+    <h3>Path Variables</h3>
+    <div class="field-scroll"><table class="field-table" aria-label="Path Variables">
+     <thead><tr><th scope="col">Key</th><th scope="col">Value</th></tr></thead>
+     <tbody id="pathRows"></tbody>
+    </table></div>
+    <output id="pathPreview" class="path-preview" aria-label="URL dengan path variable"></output>
+   </div>
+  </section>
+  <section data-section="headers" hidden>
+   <div class="field-heading"><h3>Request Headers</h3><div class="field-actions">
+    <button id="addHeader">Tambah header</button><button id="headerBulkToggle" aria-expanded="false" aria-controls="headerBulkPanel">Bulk Edit</button>
+   </div></div>
+   <div class="field-scroll" id="headerTablePanel"><table class="field-table" aria-label="Request Headers">
+    <thead><tr><th scope="col" class="toggle-cell">Aktif</th><th scope="col">Key</th><th scope="col">Value</th><th scope="col">Description</th><th scope="col" class="remove-cell"><span class="sr-only">Hapus</span></th></tr></thead>
+    <tbody id="headerRows"></tbody>
+   </table></div>
+   <div id="headerBulkPanel" class="field-bulk" hidden>
+    <label for="headerBulkText">Bulk Edit Headers <small id="headerBulkHint">Satu baris per header. Gunakan <code>Header: value</code>. Awali dengan <code>//</code> untuk menonaktifkan.</small></label>
+    <textarea id="headerBulkText" spellcheck="false" aria-describedby="headerBulkHint headerBulkError" placeholder="Accept: application/json&#10;X-Client: CeliOmniAPI"></textarea>
+    <p id="headerBulkError" class="bulk-error" role="status"></p>
+   </div>
+  </section>
+[[end]]

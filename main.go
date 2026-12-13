@@ -5,7 +5,6 @@ import (
 	"crypto/md5"
 	"crypto/rand"
 	"crypto/subtle"
-	"embed"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -27,13 +26,11 @@ import (
 	"time"
 )
 
-//go:embed ui/*
-var ui embed.FS
-
 type Request struct {
 	Method      string            `json:"method"`
 	URL         string            `json:"url"`
 	Headers     map[string]string `json:"headers"`
+	HeaderEntries [][2]string     `json:"headerEntries"`
 	Body        string            `json:"body"`
 	Timeout     int               `json:"timeout"`
 	AuthMode    string            `json:"authMode"`
@@ -104,6 +101,13 @@ func exchange(ctx context.Context, in Request) (Result, error) {
 			return Result{}, errors.New("Header tidak valid.")
 		}
 		req.Header.Set(k, v)
+	}
+	for _, entry := range in.HeaderEntries {
+		name, value := entry[0], entry[1]
+		if name == "" || strings.ContainsAny(name+value, "\r\n") {
+			return Result{}, errors.New("Header tidak valid.")
+		}
+		req.Header.Add(name, value)
 	}
 	if strings.ContainsAny(in.Secret+in.AuthUser, "\r\n") {
 		return Result{}, errors.New("Auth tidak valid.")
@@ -507,24 +511,7 @@ func muxFor(host, token string) *http.ServeMux {
 			http.Error(w, "Method not allowed", 405)
 			return
 		}
-		files := map[string][2]string{
-			"/":               {"index.html", "text/html"},
-			"/app.js":         {"app.js", "text/javascript"},
-			"/collections.js": {"collections.js", "text/javascript"},
-			"/workbench.js":   {"workbench.js", "text/javascript"},
-			"/style.css":      {"style.css", "text/css"},
-		}
-		f, ok := files[r.URL.Path]
-		if !ok {
-			http.NotFound(w, r)
-			return
-		}
-		b, _ := ui.ReadFile("ui/" + f[0])
-		w.Header().Set("Content-Type", f[1]+"; charset=utf-8")
-		if r.URL.Path == "/" {
-			b = []byte(strings.Replace(string(b), "__CELI_TOKEN__", token, 1))
-		}
-		w.Write(b)
+		serveFrontend(w, r, token)
 	})
 	return mux
 }

@@ -1,0 +1,16 @@
+[[define "collection-tree"]]
+<aside id="sidebar">
+ <div class="sidebar-tools">
+  <div class="sidetop"><h2>Koleksi</h2><button id="new" class="icon-button" title="Request baru" aria-label="Request baru">+</button></div>
+  <input id="search" type="search" placeholder="Cari request…" aria-label="Cari request">
+ </div>
+ <div id="collection"></div>
+ <div class="import">
+  <button id="import">Impor file</button><button id="importFolder">Buka folder</button>
+  <button id="export">Ekspor JSON</button><button id="exportBru">Ekspor .bru</button>
+  <button id="runCollection" class="run-collection">Jalankan koleksi <span aria-hidden="true">▷</span></button>
+  <input type="file" id="pick" accept=".json,.bru,.http" hidden>
+  <input type="file" id="pickFolder" webkitdirectory multiple hidden>
+ </div>
+</aside>
+[[end]]

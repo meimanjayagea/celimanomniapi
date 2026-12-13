@@ -1,0 +1,10 @@
+[[define "response-panel"]]
+  <div id="dragHandle" class="drag-handle" role="separator" tabindex="0" aria-label="Ubah tinggi panel respons" aria-orientation="horizontal" aria-controls="responsePanel"></div>
+  <section class="response" id="responsePanel" aria-label="Respons request">
+   <div class="reshead"><h2>Respons</h2><span id="badge">Belum ada request</span></div>
+   <div class="tabs"><button id="bodyTab" class="active">Body</button><button id="headTab">Headers</button><button id="timelineTab">Timeline</button><button id="assertTab">Assert</button><button id="scriptTab">Skrip</button></div>
+   <p id="respMeta">Kirim request untuk melihat hasilnya di sini.</p>
+   <pre id="output"></pre>
+   <div id="responseDetails" hidden></div>
+  </section>
+[[end]]
