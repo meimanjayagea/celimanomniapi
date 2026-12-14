@@ -16,13 +16,19 @@ const password = 'dummy-browser-password';
 const basicHeader = 'Basic '+Buffer.from(username+':'+password).toString('base64');
 const calls = [];
 const receivedHeaders = [];
+const receivedRequests = [];
 
 function createFixture() {
  return http.createServer((request,response) => {
-  calls.push({path:request.url,authorization:request.headers.authorization ?? null});
-  receivedHeaders.push(request.headersDistinct);
-  response.writeHead(200,{'Content-Type':'application/json'});
-  response.end(JSON.stringify({path:request.url}));
+  const chunks=[];
+  request.on('data',chunk=>chunks.push(chunk));
+  request.on('end',()=>{
+   calls.push({path:request.url,authorization:request.headers.authorization ?? null});
+   receivedHeaders.push(request.headersDistinct);
+   receivedRequests.push({method:request.method,body:Buffer.concat(chunks).toString('utf8')});
+   response.writeHead(200,{'Content-Type':'application/json'});
+   response.end(JSON.stringify({path:request.url}));
+  });
  });
 }
 
@@ -633,6 +639,135 @@ async function verifyYAMLSpecs(browser,url,endpoint) {
  }
 }
 
+async function verifyCurlPaste(browser,url,endpoint) {
+ const context=await browser.newContext({viewport:{width:1440,height:900}});
+ const trace=process.env.CELI_TRACE_DIR;
+ if(trace)await context.tracing.start({screenshots:true,snapshots:true});
+ try{
+  const page=await context.newPage();
+  await page.addInitScript(()=>{
+   Object.defineProperty(navigator,'clipboard',{value:{async writeText(text){window.copiedSnippet=text;}}});
+  });
+  await page.goto(url);
+  const editor=page.getByRole('region',{name:'Editor request'});
+  const urlInput=editor.getByLabel('URL request',{exact:true});
+  const paste=text=>urlInput.evaluate((input,command)=>{
+   const clipboardData=new DataTransfer();
+   clipboardData.setData('text/plain',command);
+   return !input.dispatchEvent(new ClipboardEvent('paste',{clipboardData,cancelable:true,bubbles:true}));
+  },text);
+  const pane=name=>editor.getByRole('button',{name,exact:true}).click();
+  const before=calls.length;
+  assert.equal(await paste(endpoint+'/plain'),false);
+  const bash=[
+   "curl '"+endpoint+"/curl/bash?tag=one&tag=two'",
+   '-XPATCH',
+   "-H 'X-Repeat: red:blue'",
+   "-H 'X-Repeat: green'",
+   "-H 'Authorization: Bearer "+bearer+"'",
+   "--json '{\"message\":\"two words\"}' -m 21"
+  ].join(' \\\n  ');
+  assert.equal(await paste(bash),true);
+  await waitForText(page,'notice','cURL diimpor sebagai draft');
+  assert.equal(calls.length,before);
+  assert.equal(await urlInput.inputValue(),endpoint+'/curl/bash?tag=one&tag=two');
+  assert.equal(await editor.getByLabel('Metode HTTP').inputValue(),'PATCH');
+  assert.equal(await editor.getByLabel('Timeout detik').inputValue(),'21');
+  const params=editor.getByRole('table',{name:'Query Params'});
+  assert.equal(await params.getByLabel('Value 2',{exact:true}).inputValue(),'two');
+  await pane('Headers');
+  const headers=editor.getByRole('table',{name:'Request Headers'});
+  assert.equal(await headers.getByLabel('Value 1',{exact:true}).inputValue(),'red:blue');
+  await pane('Body');
+  assert.equal(await editor.locator('#body').inputValue(),'{"message":"two words"}');
+  await pane('Auth');
+  assert.equal(await editor.getByLabel('Bearer token',{exact:true}).inputValue(),bearer);
+  await editor.getByRole('button',{name:'Simpan',exact:true}).click();
+  await waitForText(page,'notice','Disimpan lokal');
+  assert.equal(await page.evaluate(token=>JSON.stringify(localStorage).includes(token),bearer),false);
+  await sendAndVerify(page,'/curl/bash?tag=one&tag=two','Bearer '+bearer);
+  assert.deepEqual(receivedRequests.at(-1),{method:'PATCH',body:'{"message":"two words"}'});
+  assert.deepEqual(receivedHeaders.at(-1)['x-repeat'],['red:blue','green']);
+  assert.deepEqual(receivedHeaders.at(-1)['content-type'],['application/json']);
+
+  const beforeSnippet=calls.length;
+  await editor.getByRole('button',{name:'Code',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Code snippet'});
+  const code=dialog.getByLabel('Kode request',{exact:true});
+  const language=dialog.getByLabel('Format',{exact:true});
+  const redacted=await code.inputValue();
+  assert.match(redacted,/Bearer YOUR_TOKEN/);
+  assert.equal(redacted.includes(bearer),false);
+  await dialog.getByRole('button',{name:'Salin kode',exact:true}).click();
+  await waitForText(page,'codeNotice','Kode disalin.');
+  assert.equal(await page.evaluate(()=>window.copiedSnippet),redacted);
+  if(process.env.CELI_SCREENSHOT_DIR){
+   await page.screenshot({path:path.join(process.env.CELI_SCREENSHOT_DIR,'code-snippet.png')});
+  }
+
+  for(const [format,expected] of [
+   ['powershell',/^curl\.exe/],['fetch',/const response = await fetch\(/],
+   ['python',/conn\.putheader\("X-Repeat", "red:blue"\)/],['go',/req\.Header\.Add\("X-Repeat", "red:blue"\)/]
+  ]){
+   await language.selectOption(format);
+   const source=await code.inputValue();
+   assert.match(source,expected);
+   assert.ok(source.includes('/curl/bash?tag=one&tag=two'));
+   if(format==='fetch')assert.doesNotThrow(()=>new Function('return (async()=>{\n'+source+'\n})'));
+  }
+  await language.selectOption('bash');
+  await dialog.getByLabel('Sertakan kredensial',{exact:true}).check();
+  const generated=await code.inputValue();
+  assert.ok(generated.includes('Bearer '+bearer));
+  assert.equal(calls.length,beforeSnippet);
+  await dialog.getByRole('button',{name:'Tutup',exact:true}).click();
+  assert.equal(await paste(generated),true);
+  await sendAndVerify(page,'/curl/bash?tag=one&tag=two','Bearer '+bearer);
+  assert.deepEqual(receivedRequests.at(-1),{method:'PATCH',body:'{"message":"two words"}'});
+  assert.deepEqual(receivedHeaders.at(-1)['x-repeat'],['red:blue','green']);
+
+  const cmd=[
+   'curl ^"'+endpoint+'/curl/cmd?p=first^&p=two^"',
+   '-H ^"X-Client: cmd^"',
+   '--data-raw ^"^{^\\^"x^\\^":^\\^"two words^\\^"^}^"'
+  ].join(' ^\r\n  ');
+  assert.equal(await paste(cmd),true);
+  await sendAndVerify(page,'/curl/cmd?p=first&p=two',null);
+  assert.deepEqual(receivedRequests.at(-1),{method:'POST',body:'{"x":"two words"}'});
+  assert.deepEqual(receivedHeaders.at(-1)['x-client'],['cmd']);
+  assert.equal(await page.locator('#collection').getByRole('button',{name:'PATCH Request cURL',exact:true}).count(),1);
+
+  const powershell=[
+   "curl.exe --url '"+endpoint+"/curl/powershell?keep=yes'",
+   "-G --data-urlencode 'q=a & b' --url-query '+q=again'",
+   "--user '"+username+":"+password+"' --header 'X-Client: it''s PowerShell'"
+  ].join(' '+String.fromCharCode(96)+'\r\n  ');
+  assert.equal(await paste(powershell),true);
+  await pane('Auth');
+  assert.equal(await editor.getByLabel('Username',{exact:true}).inputValue(),username);
+  await sendAndVerify(page,'/curl/powershell?keep=yes&q=again&q=a%20%26%20b',basicHeader);
+  assert.deepEqual(receivedRequests.at(-1),{method:'GET',body:''});
+  assert.deepEqual(receivedHeaders.at(-1)['x-client'],["it's PowerShell"]);
+
+  assert.equal(await paste("curl '"+endpoint+"/curl/form' --form 'name=hello world' --form-string 'note=@literal'"),true);
+  await sendAndVerify(page,'/curl/form',null);
+  const [contentType]=receivedHeaders.at(-1)['content-type'];
+  assert.match(contentType,/^multipart\/form-data; boundary=celi-/);
+  assert.equal(receivedRequests.at(-1).method,'POST');
+  assert.match(receivedRequests.at(-1).body,/name="name"\r\n\r\nhello world\r\n/);
+  assert.match(receivedRequests.at(-1).body,/name="note"\r\n\r\n@literal\r\n/);
+
+  const finalCount=calls.length;
+  assert.equal(await paste("curl '"+endpoint+"/curl/no-file' --data-binary @dummy-file.txt"),true);
+  await waitForText(page,'notice','Referensi file cURL');
+  assert.equal(await urlInput.inputValue(),endpoint+'/curl/form');
+  assert.equal(calls.length,finalCount);
+ }finally{
+  if(trace)await context.tracing.stop({path:path.join(trace,'curl-paste.zip')});
+  await context.close();
+ }
+}
+
 async function main() {
  await fs.mkdir(scratch,{recursive:true});
  const fixture=createFixture();
@@ -703,6 +838,8 @@ async function main() {
   console.log('LULUS workspace: delapan menu, dropdown tema, koleksi dari spec, dataset runner, mock HTTP, toolset, dan flow.');
   await verifyYAMLSpecs(browser,url,endpoint);
   console.log('LULUS Specs YAML: impor .yaml/.yml, validasi, preview, reload, unduh sumber, buat koleksi, dan pengiriman dummy.');
+  await verifyCurlPaste(browser,url,endpoint);
+  console.log('LULUS paste cURL dan Code: Bash, Windows CMD, PowerShell, data request, lima format snippet, salin, dan round-trip.');
  }finally{
   if(browser)await browser.close();
   if(app.exitCode===null&&app.signalCode===null){

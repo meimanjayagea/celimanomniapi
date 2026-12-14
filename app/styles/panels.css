@@ -105,6 +105,14 @@ dialog label { margin-top: 10px; }
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 12px; }
 #importIssues { max-height: 38vh; overflow: auto; background: var(--input); border-radius: 5px; }
 .runner-row { padding: 6px 0; border-bottom: 1px solid var(--line); }
+dialog.code-dialog { width: min(830px, calc(100% - 24px)); }
+.code-options { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 18px; margin-bottom: 12px; }
+.code-options label { margin-top: 0; }
+.code-options .code-credentials { display: flex; align-items: center; gap: 6px; min-height: 32px; margin: 0; }
+.code-credentials input { width: auto; min-height: 0; margin: 0; accent-color: var(--accent); }
+#codeOutput { min-height: min(350px, 47dvh); }
+#codeNotice { margin: 7px 0 0; color: var(--muted); overflow-wrap: anywhere; }
+#codeNotice:empty { display: none; }
 .runner-row > * { overflow-wrap: anywhere; }
 #runnerResults { max-height: 60vh; overflow-y: auto; }
 #runnerStatus { color: var(--muted); }

@@ -56,6 +56,8 @@ function request(){
  const mode=$('auth').value;
  const d={id:active.id,scopeId:draftScope(workspace.scopes,folder),auth:normalizeAuth(active.auth.mode===mode?active.auth:{mode})};
  for(const k of fields)d[k]=k==='timeout'?Number($(k).value):$(k).value;
+ // The textarea normalizes line endings. Keep the original bytes until the body is edited.
+ if(d.body===active.body.replace(/\r\n?/g,'\n'))d.body=active.body;
  d.params='';
  d.queryRows=normalizeFields(queryTable);
  d.headerRows=normalizeFields(headerTable);
@@ -105,7 +107,7 @@ function renderRaw(){
  }
 }
 
-function buildRequest(d,localVars=[],draftHeaders=headerPairs(d),vars=effectiveVars(d)){
+function buildRequest(d,localVars=[],draftHeaders=headerPairs(d),vars=effectiveVars(d),authFor=outgoingAuth){
  for(const [name,value] of localVars)vars.set(name,{value,source:'skrip'});
  const tpl=(value,encode=String)=>value.replace(templatePattern,(_,k)=>{
   if(!vars.has(k))throw Error('Variabel belum diisi: '+k);
@@ -127,7 +129,7 @@ function buildRequest(d,localVars=[],draftHeaders=headerPairs(d),vars=effectiveV
  if(body.trim().match(/^[{\[]/) && !headerEntries.some(([name])=>name.toLowerCase()==='content-type')){
   try{JSON.parse(body);headerEntries.push(['Content-Type','application/json']);}catch{}
  }
- return {method:d.method,url:url.href,headerEntries,body,timeout:d.timeout,...outgoingAuth(d)};
+ return {method:d.method,url:url.href,headerEntries,body,timeout:d.timeout,...authFor(d)};
 }
 async function send(){
  const tab=activeTab();

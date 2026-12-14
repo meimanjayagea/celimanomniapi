@@ -1,0 +1,22 @@
+[[define "code-snippet-dialog"]]
+<dialog id="codeDialog" class="code-dialog" aria-labelledby="codeHeading">
+ <div class="sidetop"><h2 id="codeHeading">Code snippet</h2><button id="closeCode">Tutup</button></div>
+ <div class="code-options">
+  <div>
+   <label for="codeLanguage">Format</label>
+   <select id="codeLanguage">
+    <option value="bash">cURL · Bash</option>
+    <option value="powershell">cURL · PowerShell</option>
+    <option value="fetch">JavaScript · Fetch</option>
+    <option value="python">Python · http.client</option>
+    <option value="go">Go · net/http</option>
+   </select>
+  </div>
+  <label class="code-credentials"><input id="includeCodeCredentials" type="checkbox"> Sertakan kredensial</label>
+ </div>
+ <label for="codeOutput">Kode request</label>
+ <textarea id="codeOutput" readonly spellcheck="false"></textarea>
+ <p id="codeNotice" role="status"></p>
+ <div class="dialog-actions"><button id="copyCode" class="primary">Salin kode</button></div>
+</dialog>
+[[end]]

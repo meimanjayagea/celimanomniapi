@@ -109,7 +109,14 @@ Untuk mock, gunakan path dan metode yang sama dengan konfigurasi. Tombol **Perba
 
 Untuk membuat koleksi dari YAML, buka **Specs → Impor file**, pilih satu dokumen OpenAPI, lalu klik **Buat koleksi** setelah daftar operasi tampil. **Unduh** menyimpan teks YAML asli dari editor.
 
+## Impor cURL dan Code Snippet
+
+- Paste `curl` atau `curl.exe` ke kolom **URL request**. Snippet Bash, Windows CMD, dan PowerShell dapat mengisi draft dari method, query, header, timeout, Basic/Bearer, serta body inline JSON, form-urlencoded, atau multipart.
+- Klik **Code** pada editor untuk menghasilkan dan menyalin cURL Bash, cURL PowerShell, JavaScript Fetch, Python, atau Go dari draft aktif. Header dan parameter kredensial disamarkan secara default. Centang **Sertakan kredensial** bila perlu menyalin nilai asli.
+- Paste dan pembuatan snippet bekerja secara lokal. Request baru dikirim setelah Anda memilih **Kirim**. Untuk opsi yang menunjuk ke file, masukkan isi body secara terpisah.
+
 ## Berikutnya
+
 1. Editor koleksi dua arah untuk file `.bru`/`.http`, deteksi konflik, integrasi Git, dan penyimpanan kredensial OS.
 2. Collection Runner, CLI untuk CI, serta dukungan GraphQL, OpenAPI, mock, dan protokol lain.
 3. Sandbox skrip, aplikasi desktop native, ekstensi VS Code, web mandiri, dan sinkronisasi.
