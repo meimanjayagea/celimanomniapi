@@ -2,6 +2,8 @@
 
 API workbench lokal, tanpa akun dan tanpa cloud sync. UI tiga panel terinspirasi Bruno, dengan request builder dan pemeriksaan respons mirip API client pada umumnya. Ini MVP, bukan implementasi penuh PLAN.md.
 
+Dokumentasi tambahan: [indeks docs](docs/README.md), [panduan penggunaan](docs/PANDUAN-PENGGUNA.md), [arsitektur dan API lokal](docs/ARSITEKTUR.md), [keamanan](docs/KEAMANAN.md), dan [pengembangan dan tes](docs/PENGEMBANGAN.md).
+
 ## Windows
 1. Ekstrak ZIP seluruhnya, lalu buka `CeliOmniAPI.exe` pada Windows x64.
 2. Biarkan jendela console terbuka selama penggunaan. Aplikasi mencoba membuka Microsoft Edge dalam mode app, lalu menggunakan browser default sebagai cadangan. Jika perlu, buka `http://127.0.0.1:47831` di browser. Untuk berhenti, tutup console atau tekan Ctrl+C di sana, kemudian tutup jendela browser.
