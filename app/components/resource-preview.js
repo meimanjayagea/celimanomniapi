@@ -103,7 +103,7 @@ async function showMockStatus(id){
  }catch(error){if(resourceKind==='mocks'&&resourceDraft?.id===id)resourceNotice(errMsg(error));}
 }
 
-function renderAssetPreview(){
+async function renderAssetPreview(){
  if(!resourceDraft)return;
  const root=$('resourcePreviewContent');
  root.replaceChildren();
@@ -114,9 +114,17 @@ function renderAssetPreview(){
     previewMarkdown(root,text);
     break;
    case 'specs':{
-    const {operations}=specOperations(text);
-    if(!operations.length)previewText(root,'Belum ada operasi HTTP.');
-    for(const {method,route} of operations)previewText(root,method+' '+route,'p');
+    const id=resourceDraft.id;
+    const sameSpec=()=>resourceKind==='specs'&&resourceDraft?.id===id&&$('resourceText').value===text;
+    try{
+     const {operations}=await parseSpec(text);
+     if(!sameSpec())break;
+     root.replaceChildren();
+     if(!operations.length)previewText(root,'Belum ada operasi HTTP.');
+     for(const {method,route} of operations)previewText(root,method+' '+route,'p');
+    }catch(error){
+     if(sameSpec())previewText(root,errMsg(error));
+    }
     break;
    }
    case 'mocks': previewMock(root,resourceDraft.id,mockRoutes(text));break;
@@ -141,12 +149,14 @@ function renderAssetPreview(){
 }
 
 $('resourceRun').onclick=async()=>{
+ let item;
  try{
-  const item=currentAsset();
-  const data=validateAsset(item.kind,item.text);
+  item=currentAsset();
+  const data=await validateAsset(item.kind,item.text);
+  if(!isCurrentAsset(item))return;
   switch(item.kind){
    case 'specs':{
-    const batch=collectionFromSpec(item.name,item.text);
+    const batch=collectionFromSpec(item.name,data);
     persistAsset(item);
     commitImport(batch);
     switchWorkspace('collections');
@@ -172,7 +182,7 @@ $('resourceRun').onclick=async()=>{
     await runFlow(item,data);
     break;
   }
- }catch(error){resourceNotice(errMsg(error));}
+ }catch(error){if(!item||isCurrentAsset(item))resourceNotice(errMsg(error));}
 };
 
 $('resourceStop').onclick=async()=>{

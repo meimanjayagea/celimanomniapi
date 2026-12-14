@@ -4,6 +4,8 @@ let resourceKind='collections';
 let resourceDraft=null;
 let resourceDirty=false;
 let selectedEnvironment='';
+let specPreviewTimer;
+let resourceImportVersion=0;
 
 function resourceNotice(text){$('resourceNotice').textContent=text;}
 
@@ -120,18 +122,22 @@ function currentAsset(){
  return {...resourceDraft,name,text:$('resourceText').value};
 }
 
+function isCurrentAsset(item){
+ return resourceDraft?.id===item.id&&$('resourceName').value.trim()===item.name&&$('resourceText').value===item.text;
+}
+
 function persistAsset(item){
- validateAsset(item.kind,item.text);
  const next=workspaceAssets.filter(other=>other.id!==item.id);
  const index=workspaceAssets.findIndex(other=>other.id===item.id);
  next.splice(index<0?next.length:index,0,item);
  saveWorkspaceAssets(next);
- resourceDraft=item;
- resourceDirty=false;
- $('resourceHeading').textContent=item.name;
- $('deleteResource').disabled=false;
+ if(isCurrentAsset(item)){
+  resourceDraft=item;
+  resourceDirty=false;
+  $('resourceHeading').textContent=item.name;
+  $('deleteResource').disabled=false;
+ }
  renderWorkspaceItems();
- return item;
 }
 
 function refreshResourceEnvironments(){
@@ -147,7 +153,14 @@ $('searchResources').oninput=renderWorkspaceItems;
 $('newResource').onclick=startWorkspaceItem;
 $('createResource').onclick=startWorkspaceItem;
 $('resourceName').oninput=()=>{resourceDirty=true;};
-$('resourceText').oninput=()=>{resourceDirty=true;renderAssetPreview();};
+$('resourceText').oninput=()=>{
+ resourceDirty=true;
+ clearTimeout(specPreviewTimer);
+ if(resourceKind==='specs'){
+  const id=resourceDraft?.id;
+  specPreviewTimer=setTimeout(()=>{if(resourceDraft?.id===id)renderAssetPreview();},220);
+ }else renderAssetPreview();
+};
 $('resourceTool').onchange=()=>renderAssetPreview();
 $('editWorkspaceEnvironment').onclick=()=>{openProfile(selectedEnvironment);$('envDialog').showModal();$('envName').focus();};
 $('useWorkspaceEnvironment').onclick=()=>{
@@ -156,8 +169,15 @@ $('useWorkspaceEnvironment').onclick=()=>{
   saveProfiles({...profiles,active:profiles.active===selectedEnvironment?'':selectedEnvironment});
  }catch(error){resourceNotice(errMsg(error));}
 };
-$('saveResource').onclick=()=>{
- try{persistAsset(currentAsset());resourceNotice('Disimpan lokal.');}catch(error){resourceNotice(errMsg(error));}
+$('saveResource').onclick=async()=>{
+ let item;
+ try{
+  item=currentAsset();
+  await validateAsset(item.kind,item.text);
+  if(!isCurrentAsset(item))return;
+  persistAsset(item);
+  resourceNotice('Disimpan lokal.');
+ }catch(error){if(!item||isCurrentAsset(item))resourceNotice(errMsg(error));}
 };
 $('deleteResource').onclick=async()=>{
  const item=resourceDraft;
@@ -171,10 +191,11 @@ $('deleteResource').onclick=async()=>{
   resourceNotice('Item dihapus.');
  }catch(error){resourceNotice(errMsg(error));}
 };
-$('exportResource').onclick=()=>{
+$('exportResource').onclick=async()=>{
  try{
   const item=currentAsset();
-  const parsed=validateAsset(item.kind,item.text);
+  const parsed=await validateAsset(item.kind,item.text);
+  if(!isCurrentAsset(item))return;
   const extension=parsed?.format??assetTypes[item.kind].extension;
   const safeName=item.name.replace(/[<>:"/\\|?*\x00-\x1F]/g,'-').replace(/[ .]+$/g,'')||item.kind;
   download(item.text,'text/plain',safeName+'.'+extension);
@@ -186,15 +207,24 @@ $('resourceFile').onchange=async()=>{
  $('resourceFile').value='';
  if(!file||!canLeaveResource())return;
  const kind=resourceKind;
+ const draft=resourceDraft;
+ const nameAtStart=$('resourceName').value;
+ const textAtStart=$('resourceText').value;
+ const version=++resourceImportVersion;
+ const isCurrent=()=>resourceKind===kind&&resourceDraft===draft&&resourceImportVersion===version&&
+  $('resourceName').value===nameAtStart&&$('resourceText').value===textAtStart;
  try{
   if(file.size>2*1024*1024)throw Error('Ukuran file melebihi 2 MiB.');
   const text=(await file.text()).replace(/^\uFEFF/,'');
-  if(resourceKind!==kind)return;
+  if(!isCurrent())return;
   const item={id:uid(),kind,name:file.name.replace(/\.[^.]+$/,'').slice(0,80)||assetTypes[kind].name,text};
+  await validateAsset(kind,text);
+  if(!isCurrent())return;
   persistAsset(item);
+  resourceDirty=false;
   openWorkspaceItem(item);
   resourceNotice('File diimpor.');
- }catch(error){resourceNotice(errMsg(error));}
+ }catch(error){if(isCurrent())resourceNotice(errMsg(error));}
 };
 
 $('newCollection').onclick=()=>{

@@ -426,7 +426,7 @@ async function verifyWorkspaceResources(browser,url,endpoint) {
   await menu('Specs');
   await item();
   await name().fill('Kontrak dummy');
-  await page.getByLabel('OpenAPI JSON',{exact:true}).fill(JSON.stringify({
+  await page.getByLabel('OpenAPI JSON atau YAML',{exact:true}).fill(JSON.stringify({
    openapi:'3.1.0',info:{title:'Dummy',version:'1.0.0'},servers:[{url:endpoint}],
    paths:{'/users/{id}':{get:{summary:'Get user',responses:{200:{description:'OK'}}}}}
   }));
@@ -531,6 +531,108 @@ async function verifyWorkspaceResources(browser,url,endpoint) {
  }
 }
 
+async function verifyYAMLSpecs(browser,url,endpoint) {
+ const context=await browser.newContext({viewport:{width:1440,height:900},acceptDownloads:true});
+ const trace=process.env.CELI_TRACE_DIR;
+ if(trace)await context.tracing.start({screenshots:true,snapshots:true});
+ try{
+  const page=await context.newPage();
+  await page.goto(url);
+  const nav=page.getByRole('navigation',{name:'Menu workspace'});
+  const selectSpecs=()=>nav.getByRole('button',{name:'Specs',exact:true}).click();
+  await selectSpecs();
+  const file=page.locator('#resourceFile');
+  assert.match(await file.getAttribute('accept'),/\.yaml,\.yml/);
+  const importSpec=(name,text)=>file.setInputFiles({name,mimeType:'application/yaml',buffer:Buffer.from(text)});
+  const section=page.locator('#resourceWorkbench');
+  const specText=page.getByLabel('OpenAPI JSON atau YAML',{exact:true});
+  const source=[
+   '# Spesifikasi dummy dengan alias dan blok multiline',
+   'openapi: 3.1.0',
+   'info: {title: API YAML dummy, version: "1.0"}',
+   'servers:',
+   '  - url: '+endpoint+'/yaml',
+   'paths:',
+   '  /widgets/{id}:',
+   '    get:',
+   '      summary: Lihat widget YAML',
+   '      parameters: &filters',
+   '        - name: q',
+   '          in: query',
+   '          description: |-',
+   '            Filter widget',
+   '            Baris kedua',
+   '          schema: {type: string, default: "a & b"}',
+   '      responses:',
+   '        200: {description: OK}',
+   '  /health:',
+   '    get:',
+   '      summary: Cek health YAML',
+   '      parameters: *filters',
+   '      responses:',
+   '        200: {description: OK}',
+   ''
+  ].join('\n');
+  const count=calls.length;
+  await importSpec('rusak.yaml','openapi: [3.1.0\n');
+  await waitForText(page,'resourceNotice','YAML tidak valid');
+  assert.equal(await page.locator('#resourceList').getByRole('button',{name:'rusak',exact:true}).count(),0);
+  assert.equal(calls.length,count);
+
+  await importSpec('widgets.yaml',source);
+  await waitForText(page,'resourceNotice','File diimpor');
+  await section.getByText('GET /widgets/{id}',{exact:true}).waitFor();
+  await section.getByText('GET /health',{exact:true}).waitFor();
+  assert.deepEqual(await section.locator('#resourcePreviewContent p').allTextContents(),['GET /widgets/{id}','GET /health']);
+  await page.reload();
+  await selectSpecs();
+  await section.getByText('GET /widgets/{id}',{exact:true}).waitFor();
+  assert.equal(await specText.inputValue(),source);
+
+  const exported=page.waitForEvent('download');
+  await section.getByRole('button',{name:'Unduh',exact:true}).click();
+  const downloaded=await exported;
+  assert.equal(downloaded.suggestedFilename(),'widgets.yaml');
+  assert.equal(await fs.readFile(await downloaded.path(),'utf8'),source);
+  if(process.env.CELI_SCREENSHOT_DIR){
+   await page.screenshot({path:path.join(process.env.CELI_SCREENSHOT_DIR,'openapi-yaml.png')});
+  }
+
+  const generate=()=>section.getByRole('button',{name:'Buat koleksi',exact:true}).click();
+  await generate();
+  assert.equal(calls.length,count);
+  await page.locator('#collection').getByText('widgets',{exact:true}).waitFor();
+  const request=page.getByRole('region',{name:'Editor request'});
+  assert.equal(await request.getByLabel('Nama request',{exact:true}).inputValue(),'Lihat widget YAML');
+  await request.getByLabel('Path id',{exact:true}).fill('42');
+  await sendAndVerify(page,'/yaml/widgets/42?q=a%20%26%20b',null);
+  await page.locator('#collection').getByRole('button',{name:'GET Cek health YAML',exact:true}).click();
+  await sendAndVerify(page,'/yaml/health?q=a%20%26%20b',null);
+
+  await selectSpecs();
+  await importSpec('legacy.yml',[
+   'swagger: "2.0"',
+   'info: {title: Legacy YAML dummy, version: "1.0"}',
+   'host: '+new URL(endpoint).host,
+   'basePath: /legacy',
+   'schemes: [http]',
+   'paths:',
+   '  /check:',
+   '    get:',
+   '      summary: Cek Swagger YAML',
+   '      responses:',
+   '        200: {description: OK}',
+  ].join('\n'));
+  await waitForText(page,'resourceNotice','File diimpor');
+  await section.getByText('GET /check',{exact:true}).waitFor();
+  await generate();
+  await sendAndVerify(page,'/legacy/check',null);
+ }finally{
+  if(trace)await context.tracing.stop({path:path.join(trace,'openapi-yaml.zip')});
+  await context.close();
+ }
+}
+
 async function main() {
  await fs.mkdir(scratch,{recursive:true});
  const fixture=createFixture();
@@ -599,6 +701,8 @@ async function main() {
   console.log('LULUS Bulk Edit: paste Params dan Headers, sinkronisasi dua arah, validasi baris, pengiriman, dan reload.');
   await verifyWorkspaceResources(browser,url,endpoint);
   console.log('LULUS workspace: delapan menu, dropdown tema, koleksi dari spec, dataset runner, mock HTTP, toolset, dan flow.');
+  await verifyYAMLSpecs(browser,url,endpoint);
+  console.log('LULUS Specs YAML: impor .yaml/.yml, validasi, preview, reload, unduh sumber, buat koleksi, dan pengiriman dummy.');
  }finally{
   if(browser)await browser.close();
   if(app.exitCode===null&&app.signalCode===null){

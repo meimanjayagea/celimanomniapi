@@ -31,7 +31,7 @@ API workbench lokal, tanpa akun dan tanpa cloud sync. UI tiga panel terinspirasi
 Gunakan tab Auth atau pengaturan induk untuk Bearer atau Basic. Username, token, dan password yang diisi di sana hanya hidup di memori halaman. Impor menyaring variabel yang ditandai rahasia, nama kredensial umum, dan referensi auth yang dikenali pada ruang lingkup impor. Jangan masukkan rahasia di Body, URL, Params, Headers, atau Vars. Pakai HTTPS untuk kredensial. Hanya kirim ke endpoint yang berhak Anda akses. Mesin lokal hanya menerima koneksi melalui loopback dan memeriksa Origin serta token sesi lokal.
 
 ## Build dari source
-Butuh Go 1.23 atau lebih baru, tanpa dependensi pihak ketiga:
+Butuh Go 1.23 atau lebih baru. Parser Go YAML ikut dikompilasi ke executable.
 ```sh
 go build -buildvcs=false -trimpath -o CeliOmniAPI .
 ./CeliOmniAPI
@@ -97,13 +97,15 @@ Runtime menyediakan bagian dari API `pm`, termasuk variabel, header request, aks
 | Collections | Buat koleksi, impor Postman atau Bruno, atur folder, dan jalankan request tersimpan. |
 | Environments | Lihat profil, buat atau edit variabel, lalu aktifkan untuk request. |
 | Documents | Impor, edit, pratinjau Markdown dasar, dan unduh dokumen. |
-| Specs | Impor atau tulis OpenAPI 3.x dan Swagger 2.0 JSON, lihat operasi, lalu buat koleksi dari operasi HTTP. |
+| Specs | Impor atau edit OpenAPI 3.x dan Swagger 2.0 dalam JSON atau YAML (`.yaml` atau `.yml`), lihat operasi, lalu buat koleksi dari operasi HTTP. |
 | Mocks | Simpan contoh rute JSON dan jalankan endpoint HTTP di loopback. Rute yang berjalan berakhir saat proses aplikasi ditutup. |
 | Datasets | Impor CSV atau array objek JSON, lihat pratinjau, lalu pilih dataset di Collection Runner. Setiap baris menjadi satu iterasi. |
 | Toolsets | Definisikan nama, deskripsi, input schema, dan respons dummy untuk tool. Uji argumen objek JSON di editor. |
 | Flows | Susun request tersimpan, ubah urutan, dan teruskan nilai `status` atau `body.id` ke langkah berikutnya. |
 
 Untuk mock, gunakan path dan metode yang sama dengan konfigurasi. Tombol **Perbarui mock** menerbitkan rute yang sedang diedit. Untuk flow, isi **Simpan ke variabel** dan **Ambil dari** pada langkah sumber, lalu gunakan `{{namaVariabel}}` pada langkah berikutnya.
+
+Untuk membuat koleksi dari YAML, buka **Specs → Impor file**, pilih satu dokumen OpenAPI, lalu klik **Buat koleksi** setelah daftar operasi tampil. **Unduh** menyimpan teks YAML asli dari editor.
 
 ## Berikutnya
 1. Editor koleksi dua arah untuk file `.bru`/`.http`, deteksi konflik, integrasi Git, dan penyimpanan kredensial OS.

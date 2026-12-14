@@ -4,7 +4,7 @@ const assetStorageKey='celi-omniapi.assets.v1';
 const prettyJSON=value=>JSON.stringify(value,null,2);
 const assetTypes={
  documents:{label:'Documents',name:'Dokumen baru',source:'Markdown',preview:'Pratinjau',extension:'md',accept:'.md,.markdown,.txt',initial:'# Judul dokumen\n\nTuliskan panduan API di sini.'},
- specs:{label:'Specs',name:'Spesifikasi baru',source:'OpenAPI JSON',preview:'Operasi API',extension:'json',accept:'.json',action:'Buat koleksi',initial:prettyJSON({openapi:'3.1.0',info:{title:'API lokal',version:'1.0.0'},paths:{}})},
+ specs:{label:'Specs',name:'Spesifikasi baru',source:'OpenAPI JSON atau YAML',preview:'Operasi API',extension:'json',accept:'.json,.yaml,.yml',action:'Buat koleksi',initial:prettyJSON({openapi:'3.1.0',info:{title:'API lokal',version:'1.0.0'},paths:{}})},
  mocks:{label:'Mocks',name:'Mock baru',source:'Rute JSON',preview:'Endpoint mock',extension:'json',accept:'.json',action:'Jalankan mock',initial:prettyJSON({routes:[{method:'GET',path:'/health',status:200,body:{ok:true}}]})},
  datasets:{label:'Datasets',name:'Dataset baru',source:'CSV atau JSON',preview:'Pratinjau data',extension:'csv',accept:'.csv,.json',initial:'id,name\n1,Contoh'},
  toolsets:{label:'Toolsets',name:'Toolset baru',source:'Definisi tool JSON',preview:'Uji tool',extension:'json',accept:'.json',action:'Uji tool',initial:prettyJSON({tools:[{name:'get_status',description:'Ambil status API',inputSchema:{type:'object',properties:{}},response:{ok:true}}]})},
@@ -77,11 +77,32 @@ function parseDataset(source){
  return {columns:[...new Set(rows.flatMap(row=>Object.keys(row)))],rows,format:'json'};
 }
 
-function specOperations(source){
- const spec=assetJSON(source);
+let specCache;
+
+function parseSpec(source){
+ if(specCache?.source===source)return specCache.result;
+ const result=readSpec(source);
+ specCache={source,result};
+ result.catch(()=>{if(specCache?.result===result)specCache=undefined;});
+ return result;
+}
+
+async function readSpec(source){
+ let spec,order,format='json';
+ try{spec=JSON.parse(source.replace(/^\uFEFF/,''));}
+ catch{
+  const response=await fetch('/api/specs/yaml',{
+   method:'POST',headers:{'X-Celi-Token':token,'Content-Type':'application/yaml'},body:source
+  });
+  if(!response.ok)throw Error((await response.text()).trim());
+  const parsed=await response.json();
+  spec=parsed.spec;
+  order=parsed.order;
+  format='yaml';
+ }
  if(!assetObject(spec)||(!/^3\.\d+\.\d+(?:[-+].+)?$/.test(spec.openapi??'')&&spec.swagger!=='2.0')||
     !spec.info?.title||!assetObject(spec.paths)){
-  throw Error('Gunakan OpenAPI 3.x atau Swagger 2.0 JSON dengan info.title dan paths.');
+  throw Error('Gunakan OpenAPI 3.x atau Swagger 2.0 dengan info.title dan paths.');
  }
  const operations=[];
  for(const [route,definition] of Object.entries(spec.paths)){
@@ -91,11 +112,15 @@ function specOperations(source){
    if(methods.includes(method)&&assetObject(operation))operations.push({route,method,operation,definition});
   }
  }
- return {spec,operations};
+ if(order?.length){
+  const positions=new Map(order.map(([route,verb],index)=>[route+' '+verb.toUpperCase(),index]));
+  const position=({route,method})=>positions.get(route+' '+method)??order.length;
+  operations.sort((left,right)=>position(left)-position(right));
+ }
+ return {spec,operations,format};
 }
 
-function collectionFromSpec(name,source){
- const {spec,operations}=specOperations(source);
+function collectionFromSpec(name,{spec,operations}){
  if(!operations.length)throw Error('Spesifikasi belum memiliki operasi HTTP yang didukung.');
  const scope=newScope(name);
  const server=spec.servers?.[0];
@@ -184,7 +209,7 @@ function parseFlow(text){
 
 function validateAsset(kind,text){
  switch(kind){
-  case 'specs': return specOperations(text);
+  case 'specs': return parseSpec(text);
   case 'mocks': return mockRoutes(text);
   case 'datasets': return parseDataset(text);
   case 'toolsets': return parseToolset(text);

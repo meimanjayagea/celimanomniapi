@@ -454,6 +454,10 @@ func muxFor(host, token string) *http.ServeMux {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
 		w.Header().Set("Referrer-Policy", "no-referrer")
+		if r.URL.Path == "/api/specs/yaml" {
+			serveSpecYAML(w, r, host, token)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/api/mocks/") {
 			mocks.control(w, r, host, token)
 			return
