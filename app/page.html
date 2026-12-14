@@ -2,11 +2,14 @@
 <div class="work">
  [[template "collection-tree" .]]
  <main class="main-area" aria-label="Workspace request">
+ <div id="requestWorkbench" class="request-workbench">
   [[template "request-tabs" .]]
   <div id="tabContent" class="tab-content">
    [[template "request-editor" .]]
    [[template "response-panel" .]]
   </div>
+ </div>
+ [[template "workspace-resources" .]]
  </main>
 </div>
 [[template "environment-dialog" .]]
@@ -14,4 +17,13 @@
 [[template "scope-dialog" .]]
 [[template "import-dialog" .]]
 [[template "collection-runner" .]]
+<dialog id="newCollectionDialog" aria-labelledby="newCollectionHeading">
+ <form id="newCollectionForm">
+  <h2 id="newCollectionHeading">Koleksi baru</h2>
+  <label for="collectionName">Nama koleksi</label>
+  <input id="collectionName" required maxlength="80" autocomplete="off">
+  <p id="newCollectionNotice" role="status"></p>
+  <div class="dialog-actions"><button type="button" id="closeNewCollection">Batal</button><button type="submit" class="primary">Buat koleksi</button></div>
+ </form>
+</dialog>
 [[end]]

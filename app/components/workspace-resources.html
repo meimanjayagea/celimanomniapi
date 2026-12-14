@@ -1,0 +1,50 @@
+[[define "workspace-resources"]]
+<section id="resourceWorkbench" class="resource-workbench" aria-labelledby="resourceHeading" hidden>
+ <header class="resource-header">
+  <h1 id="resourceHeading"></h1>
+  <div class="resource-actions" id="resourceActions" hidden>
+   <button id="deleteResource">Hapus</button>
+   <button id="exportResource">Unduh</button>
+   <button id="saveResource" class="primary">Simpan</button>
+  </div>
+ </header>
+ <p id="resourceNotice" role="status"></p>
+ <section id="resourceEmpty" class="resource-empty" hidden>
+  <p id="resourceEmptyText"></p>
+  <button id="createResource" class="primary">Buat item</button>
+ </section>
+ <section id="environmentWorkbench" hidden>
+  <div class="resource-actions">
+   <button id="editWorkspaceEnvironment">Edit environment</button>
+   <button id="useWorkspaceEnvironment" class="primary"></button>
+  </div>
+  <pre id="workspaceEnvironmentVars" class="resource-result"></pre>
+ </section>
+ <div id="resourceEditor" hidden>
+  <label for="resourceName">Nama</label>
+  <input id="resourceName" maxlength="80" autocomplete="off">
+  <div class="resource-grid">
+   <section id="resourceSource">
+    <label for="resourceText" id="resourceTextLabel"></label>
+    <textarea id="resourceText" spellcheck="false"></textarea>
+   </section>
+   <section id="flowBuilder" hidden>
+    <div class="field-heading"><h2>Langkah request</h2><button id="addFlowStep">Tambah langkah</button></div>
+    <div id="flowSteps" class="flow-steps"></div>
+   </section>
+   <section id="resourcePreview">
+    <div class="field-heading"><h2 id="resourcePreviewTitle"></h2>
+     <div class="resource-actions">
+      <button id="resourceRun" hidden></button><button id="resourceStop" hidden>Hentikan</button>
+     </div>
+    </div>
+    <div id="resourceToolInput" hidden>
+     <label for="resourceTool">Tool</label><select id="resourceTool"></select>
+     <label for="resourceToolArgs">Argumen JSON</label><textarea id="resourceToolArgs" spellcheck="false">{}</textarea>
+    </div>
+    <div id="resourcePreviewContent" class="resource-result"></div>
+   </section>
+  </div>
+ </div>
+</section>
+[[end]]

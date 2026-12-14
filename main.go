@@ -444,6 +444,7 @@ func handleOAuth2Wait(w http.ResponseWriter, r *http.Request, host, token string
 
 func muxFor(host, token string) *http.ServeMux {
 	mux := http.NewServeMux()
+	mocks := mockRegistry{servers: make(map[string]map[string]mockRoute)}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != host {
 			http.Error(w, "Invalid host", 403)
@@ -453,6 +454,14 @@ func muxFor(host, token string) *http.ServeMux {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
 		w.Header().Set("Referrer-Policy", "no-referrer")
+		if strings.HasPrefix(r.URL.Path, "/api/mocks/") {
+			mocks.control(w, r, host, token)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/mocks/") {
+			mocks.serve(w, r)
+			return
+		}
 		if r.URL.Path == "/api/oauth2/callback" {
 			handleOAuth2Callback(w, r)
 			return

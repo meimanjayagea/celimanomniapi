@@ -370,6 +370,167 @@ async function verifyBulkEditing(browser,url,endpoint) {
  }
 }
 
+async function verifyWorkspaceResources(browser,url,endpoint) {
+ const context=await browser.newContext({viewport:{width:1440,height:900},colorScheme:'dark'});
+ const trace=process.env.CELI_TRACE_DIR;
+ if(trace)await context.tracing.start({screenshots:true,snapshots:true});
+ try{
+  const page=await context.newPage();
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.goto(url);
+  const nav=page.getByRole('navigation',{name:'Menu workspace'});
+  assert.deepEqual(await nav.getByRole('button').allTextContents(),['Collections','Environments','Documents','Specs','Mocks','Datasets','Toolsets','Flows']);
+  const menu=name=>nav.getByRole('button',{name,exact:true}).click();
+  const item=()=>page.getByRole('button',{name:'Item baru',exact:true}).click();
+  const name=()=>page.getByLabel('Nama',{exact:true});
+  const workspace=page.locator('#resourceWorkbench');
+  const request=page.getByRole('region',{name:'Editor request'});
+  const status=text=>waitForText(page,'resourceNotice',text);
+  const theme=page.getByLabel('Tema',{exact:true});
+  const method=page.getByLabel('Metode HTTP',{exact:true});
+  await theme.selectOption('dark');
+  const dark=await method.evaluate(node=>getComputedStyle(node).backgroundColor);
+  if(await page.evaluate(()=>CSS.supports('appearance','base-select'))){
+   await method.click();
+   await page.waitForFunction(()=>document.getElementById('method').matches(':open'));
+   assert.equal(await method.evaluate(node=>getComputedStyle(node,'::picker(select)').backgroundColor),'rgb(26, 33, 46)');
+   if(process.env.CELI_SCREENSHOT_DIR){
+    await page.screenshot({path:path.join(process.env.CELI_SCREENSHOT_DIR,'dropdown-workspace.png')});
+   }
+   await page.keyboard.press('Escape');
+  }
+  await theme.selectOption('light');
+  assert.notEqual(await method.evaluate(node=>getComputedStyle(node).backgroundColor),dark);
+  await theme.selectOption('dark');
+
+  await menu('Documents');
+  await item();
+  await name().fill('Panduan dummy');
+  await page.getByLabel('Markdown',{exact:true}).fill('# Mulai\n\n- Kirim contoh\n\n<img src=x onerror=alert(1)>');
+  await workspace.getByRole('heading',{name:'Mulai',exact:true}).waitFor();
+  assert.equal(await workspace.locator('img').count(),0);
+  await workspace.getByRole('button',{name:'Simpan',exact:true}).click();
+  await status('Disimpan lokal');
+
+  await menu('Environments');
+  await item();
+  const env=page.getByRole('dialog',{name:'Profil environment'});
+  await env.getByLabel('Nama profil').fill('Lokal dummy');
+  await env.getByLabel('Variabel profil').fill('baseUrl='+endpoint);
+  await env.getByRole('button',{name:'Simpan',exact:true}).click();
+  await workspace.getByRole('button',{name:'Nonaktifkan',exact:true}).waitFor();
+  await workspace.getByRole('button',{name:'Nonaktifkan',exact:true}).click();
+  await workspace.getByRole('button',{name:'Aktifkan',exact:true}).click();
+
+  await menu('Specs');
+  await item();
+  await name().fill('Kontrak dummy');
+  await page.getByLabel('OpenAPI JSON',{exact:true}).fill(JSON.stringify({
+   openapi:'3.1.0',info:{title:'Dummy',version:'1.0.0'},servers:[{url:endpoint}],
+   paths:{'/users/{id}':{get:{summary:'Get user',responses:{200:{description:'OK'}}}}}
+  }));
+  await workspace.getByText('GET /users/{id}',{exact:true}).waitFor();
+  await workspace.getByRole('button',{name:'Buat koleksi',exact:true}).click();
+  assert.equal(await request.getByLabel('Nama request',{exact:true}).inputValue(),'Get user');
+  await request.getByLabel('Path id',{exact:true}).fill('{{id}}');
+  await request.getByRole('button',{name:'Simpan',exact:true}).click();
+  await waitForText(page,'notice','Disimpan lokal');
+
+  await menu('Datasets');
+  await page.locator('#resourceFile').setInputFiles({
+   name:'users.csv',mimeType:'text/csv',buffer:Buffer.from('id,label\r\n7,"one, two"\r\n8,"quoted ""eight"""')
+  });
+  await status('File diimpor');
+  await workspace.getByRole('table',{name:'Data dataset'}).getByText('one, two',{exact:true}).waitFor();
+  await menu('Collections');
+  const datasetStart=calls.length;
+  await page.getByRole('button',{name:'Jalankan koleksi'}).click();
+  await page.getByLabel('Dataset',{exact:true}).selectOption({label:'users'});
+  await page.getByRole('button',{name:'Mulai run',exact:true}).click();
+  await waitForText(page,'runnerStatus','2 / 2 selesai');
+  assert.deepEqual(calls.slice(datasetStart).map(call=>call.path),['/users/7','/users/8']);
+  await page.locator('#closeRunner').click();
+
+  await menu('Mocks');
+  await item();
+  await name().fill('Mock dummy');
+  await page.getByLabel('Rute JSON',{exact:true}).fill(JSON.stringify({
+   routes:[{method:'GET',path:'/health',status:201,body:{dummy:true}},
+    {method:'GET',path:'/hello%20world',status:200,contentType:'text/plain',body:'mock text'}]
+  }));
+  await workspace.getByRole('button',{name:'Jalankan mock',exact:true}).click();
+  await status('Mock berjalan');
+  const mockLink=workspace.getByRole('link',{name:'GET /health',exact:true});
+  const mockURL=await mockLink.getAttribute('href');
+  const mockResponse=await page.request.get(mockURL);
+  assert.equal(mockResponse.status(),201);
+  assert.deepEqual(await mockResponse.json(),{dummy:true});
+  const encodedMock=await workspace.getByRole('link',{name:'GET /hello%20world',exact:true}).getAttribute('href');
+  assert.equal(await (await page.request.get(encodedMock)).text(),'mock text');
+  await page.reload();
+  await menu('Mocks');
+  await mockLink.waitFor();
+  if(process.env.CELI_SCREENSHOT_DIR){
+   await page.screenshot({path:path.join(process.env.CELI_SCREENSHOT_DIR,'workspace-mocks.png')});
+  }
+  await workspace.getByRole('button',{name:'Hentikan',exact:true}).click();
+  await status('Mock dihentikan');
+  assert.equal((await page.request.get(mockURL)).status(),404);
+
+  await menu('Toolsets');
+  await item();
+  await name().fill('Tools dummy');
+  await page.getByLabel('Definisi tool JSON',{exact:true}).fill(JSON.stringify({
+   tools:[{name:'get_item',description:'Ambil item',inputSchema:{type:'object',required:['id'],properties:{id:{type:'integer'}}},response:{id:7}}]
+  }));
+  await workspace.getByRole('button',{name:'Simpan',exact:true}).click();
+  await workspace.getByRole('button',{name:'Uji tool',exact:true}).click();
+  await status('Argumen wajib: id');
+  await page.getByLabel('Argumen JSON',{exact:true}).fill('{"id":7}');
+  await workspace.getByRole('button',{name:'Uji tool',exact:true}).click();
+  await status('respons dummy');
+  await workspace.getByText('"id": 7',{exact:false}).waitFor();
+
+  await menu('Collections');
+  await page.getByRole('button',{name:'Koleksi baru',exact:true}).click();
+  await page.getByLabel('Nama koleksi',{exact:true}).fill('Flow dummy');
+  await page.getByRole('button',{name:'Buat koleksi',exact:true}).click();
+  await request.getByLabel('Nama request',{exact:true}).fill('Seed');
+  await request.getByLabel('URL request',{exact:true}).fill(endpoint+'/seed');
+  await request.getByRole('button',{name:'Simpan',exact:true}).click();
+  await page.getByRole('button',{name:'Request baru',exact:true}).click();
+  await request.getByLabel('Nama request',{exact:true}).fill('Follow');
+  await request.getByLabel('URL request',{exact:true}).fill(endpoint+'/follow?q={{previous}}');
+  await request.getByRole('button',{name:'Simpan',exact:true}).click();
+
+  await menu('Flows');
+  await item();
+  await name().fill('Flow berurutan');
+  await workspace.getByRole('button',{name:'Tambah langkah',exact:true}).click();
+  await workspace.getByRole('button',{name:'Tambah langkah',exact:true}).click();
+  await page.getByLabel('Request langkah 1',{exact:true}).selectOption({label:'GET Seed'});
+  await page.getByLabel('Request langkah 2',{exact:true}).selectOption({label:'GET Follow'});
+  await page.getByLabel('Simpan ke variabel langkah 1',{exact:true}).fill('previous');
+  await page.getByLabel('Ambil dari langkah 1',{exact:true}).fill('body.path');
+  await workspace.getByRole('button',{name:'Simpan',exact:true}).click();
+  const flowStart=calls.length;
+  await workspace.getByRole('button',{name:'Jalankan flow',exact:true}).click();
+  await status('Flow selesai');
+  assert.deepEqual(calls.slice(flowStart).map(call=>call.path),['/seed','/follow?q=%2Fseed']);
+  await menu('Documents');
+  await workspace.getByRole('heading',{name:'Panduan dummy',exact:true}).waitFor();
+  await page.setViewportSize({width:390,height:844});
+  await menu('Datasets');
+  await workspace.getByRole('table',{name:'Data dataset'}).waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth===innerWidth),true);
+  assert.deepEqual(errors,[]);
+ }finally{
+  if(trace)await context.tracing.stop({path:path.join(trace,'workspace-resources.zip')});
+  await context.close();
+ }
+}
+
 async function main() {
  await fs.mkdir(scratch,{recursive:true});
  const fixture=createFixture();
@@ -436,6 +597,8 @@ async function main() {
   console.log('LULUS editor: query dua arah, path, header berulang, globals dan skrip sebelum/sesudah respons.');
   await verifyBulkEditing(browser,url,endpoint);
   console.log('LULUS Bulk Edit: paste Params dan Headers, sinkronisasi dua arah, validasi baris, pengiriman, dan reload.');
+  await verifyWorkspaceResources(browser,url,endpoint);
+  console.log('LULUS workspace: delapan menu, dropdown tema, koleksi dari spec, dataset runner, mock HTTP, toolset, dan flow.');
  }finally{
   if(browser)await browser.close();
   if(app.exitCode===null&&app.signalCode===null){

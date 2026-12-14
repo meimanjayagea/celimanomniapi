@@ -49,7 +49,7 @@ function scriptPairs(source,allowUnset=false){
  });
 }
 
-async function executeRequest(draft,signal){
+async function executeRequest(draft,signal,iteration={}){
  const rules=parseAssertions(draft.assertions);
  const environment=requestEnvironment(draft);
  const scopes=workspace.scopes;
@@ -58,10 +58,18 @@ async function executeRequest(draft,signal){
  let locals=[];
  const scriptDetails=[];
  const scriptChecks=[];
+ const iterationData=Object.entries(iteration).filter(([key])=>variableNamePattern.test(key))
+  .map(([key,value])=>[key,typeof value==='string'?value:JSON.stringify(value??null)]);
+ function requestVariables(globals){
+  const vars=collectVariables(scopes,draft.scopeId,environment,draft.env,globals);
+  for(const [key,value] of iterationData)vars.set(key,{value,source:'data'});
+  for(const [key,value] of pairs(draft.env,'='))vars.set(key,{value,source:'request'});
+  return vars;
+ }
  const run=async(script,stage,response)=>{
   const result=await runIsolatedScript(script,{
    globals:activeGlobals(),locals,environment:environment?readProfileVars(environment.vars):[],
-   variables:[...collectVariables(scopes,draft.scopeId,environment,draft.env)].map(([key,{value}])=>[key,value]),
+   variables:[...requestVariables([])].map(([key,{value}])=>[key,value]),iterationData,
    request:{method:draft.method,url:draft.url,headers:headers.filter(([name])=>!secretKey(name))},
    response
   },signal);
@@ -92,7 +100,7 @@ async function executeRequest(draft,signal){
    throw Error('Pre-request: '+errMsg(error));
   }
  }
- const vars=collectVariables(scopes,draft.scopeId,environment,draft.env,activeGlobals());
+ const vars=requestVariables(activeGlobals());
  const payload=buildRequest(draft,locals,headers,vars);
  const response=await fetch('/api/request',{
   method:'POST',headers:{'Content-Type':'application/json','X-Celi-Token':token},

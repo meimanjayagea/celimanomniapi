@@ -55,6 +55,7 @@ function scriptWorker(){
   const locals=new Map(input.locals);
   const variables=new Map(input.variables);
   const environment=new Map(input.environment);
+  const iteration=new Map(input.iterationData);
   const globalChanges=new Map();
   const headers=input.request.headers;
   const tests=[];
@@ -71,6 +72,7 @@ function scriptWorker(){
   const pm=Object.freeze({
    globals:variableStore(globals,globalChanges),
    environment:Object.freeze({get:key=>environment.get(String(key)),has:key=>environment.has(String(key))}),
+   iterationData:Object.freeze({get:key=>iteration.get(String(key)),has:key=>iteration.has(String(key))}),
    variables:Object.freeze({
     get:key=>locals.get(String(key))??variables.get(String(key))??globals.get(String(key)),
     has:key=>locals.has(String(key))||variables.has(String(key))||globals.has(String(key)),

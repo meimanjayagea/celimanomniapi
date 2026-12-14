@@ -12,6 +12,7 @@ function renderEnvironments(){
 function saveProfiles(next){
  persist({...workspace,profiles:next});
  renderEnvironments();
+ refreshResourceEnvironments();
 }
 function openProfile(id){
  const profile=workspace.profiles.items.find(x=>x.id===id);

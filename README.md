@@ -90,6 +90,21 @@ pm.globals.set('lastStatus', pm.response.code);
 
 Runtime menyediakan bagian dari API `pm`, termasuk variabel, header request, akses status dan body respons, serta assertion dasar. Setiap skrip berjalan dalam worker terisolasi dengan batas 2 detik dan akses jaringan diblokir.
 
+## Menu workspace
+
+| Menu | Alur lokal |
+| --- | --- |
+| Collections | Buat koleksi, impor Postman atau Bruno, atur folder, dan jalankan request tersimpan. |
+| Environments | Lihat profil, buat atau edit variabel, lalu aktifkan untuk request. |
+| Documents | Impor, edit, pratinjau Markdown dasar, dan unduh dokumen. |
+| Specs | Impor atau tulis OpenAPI 3.x dan Swagger 2.0 JSON, lihat operasi, lalu buat koleksi dari operasi HTTP. |
+| Mocks | Simpan contoh rute JSON dan jalankan endpoint HTTP di loopback. Rute yang berjalan berakhir saat proses aplikasi ditutup. |
+| Datasets | Impor CSV atau array objek JSON, lihat pratinjau, lalu pilih dataset di Collection Runner. Setiap baris menjadi satu iterasi. |
+| Toolsets | Definisikan nama, deskripsi, input schema, dan respons dummy untuk tool. Uji argumen objek JSON di editor. |
+| Flows | Susun request tersimpan, ubah urutan, dan teruskan nilai `status` atau `body.id` ke langkah berikutnya. |
+
+Untuk mock, gunakan path dan metode yang sama dengan konfigurasi. Tombol **Perbarui mock** menerbitkan rute yang sedang diedit. Untuk flow, isi **Simpan ke variabel** dan **Ambil dari** pada langkah sumber, lalu gunakan `{{namaVariabel}}` pada langkah berikutnya.
+
 ## Berikutnya
 1. Editor koleksi dua arah untuk file `.bru`/`.http`, deteksi konflik, integrasi Git, dan penyimpanan kredensial OS.
 2. Collection Runner, CLI untuk CI, serta dukungan GraphQL, OpenAPI, mock, dan protokol lain.

@@ -1,7 +1,18 @@
 [[define "collection-tree"]]
 <aside id="sidebar">
+ <nav id="workspaceNavigation" class="workspace-navigation" aria-label="Menu workspace">
+  <button type="button" data-workspace="collections" aria-current="page">Collections</button>
+  <button type="button" data-workspace="environments">Environments</button>
+  <button type="button" data-workspace="documents">Documents</button>
+  <button type="button" data-workspace="specs">Specs</button>
+  <button type="button" data-workspace="mocks">Mocks</button>
+  <button type="button" data-workspace="datasets">Datasets</button>
+  <button type="button" data-workspace="toolsets">Toolsets</button>
+  <button type="button" data-workspace="flows">Flows</button>
+ </nav>
+ <div id="collectionSidebar" class="sidebar-content">
  <div class="sidebar-tools">
-  <div class="sidetop"><h2>Koleksi</h2><button id="new" class="icon-button" title="Request baru" aria-label="Request baru">+</button></div>
+  <div class="sidetop"><h2>Koleksi</h2><div class="sidebar-actions"><button id="newCollection">Koleksi baru</button><button id="new" class="icon-button" title="Request baru" aria-label="Request baru">+</button></div></div>
   <input id="search" type="search" placeholder="Cari request…" aria-label="Cari request">
  </div>
  <div id="collection"></div>
@@ -12,5 +23,17 @@
   <input type="file" id="pick" accept=".json,.bru,.http" hidden>
   <input type="file" id="pickFolder" webkitdirectory multiple hidden>
  </div>
+ </div>
+ <section id="resourceSidebar" class="sidebar-content" aria-label="Daftar workspace" hidden>
+  <div class="sidebar-tools">
+   <div class="sidetop"><h2 id="resourceListHeading"></h2><button id="newResource" class="icon-button" title="Item baru" aria-label="Item baru">+</button></div>
+   <input id="searchResources" type="search" placeholder="Cari item…" aria-label="Cari item workspace">
+  </div>
+  <div id="resourceList" class="resource-list"></div>
+  <div class="resource-sidebar-actions">
+   <button id="importResource">Impor file</button>
+   <input type="file" id="resourceFile" hidden>
+  </div>
+ </section>
 </aside>
 [[end]]
